@@ -56,13 +56,17 @@ export interface SwitchFlowOptions {
   target: string;
   report: Report;
   refreshStatus: () => Promise<void>;
+  /** True outside a launcher session home: the switch moves the shared profile, so it reaches every other open session. */
+  shared?: boolean;
 }
+
+export const SHARED_SWITCH_NOTICE = "This changes the account of every other open session; start sessions with the gentle-accounts launcher to keep them apart.";
 
 /**
  * The one safe switch of `/gentle:accounts <name>` and the menu: name and existence checks, the idle rule,
  * an atomic readability check, the default-profile guard, the switch, the model registry and status refresh.
  */
-export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, refreshStatus }: SwitchFlowOptions): Promise<void> {
+export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, refreshStatus, shared }: SwitchFlowOptions): Promise<void> {
   const invalid = validateProfileName(target);
   if (invalid) return report(invalid, "error");
   if (!s.exists(target)) return report(MISSING_PROFILE_MESSAGE(target), "error");
@@ -74,7 +78,7 @@ export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, 
     const result = switchProfile({ store: s, liveAuthPath, env: process.env, to: target });
     if (result.status === "noop") return report(`Already on profile "${target}".`);
     await ctx.modelRegistry.refresh();
-    report(`Switched to profile "${target}". Claude Code dir: ${displayDir(s, target)}`);
+    report(`Switched to profile "${target}". Claude Code dir: ${displayDir(s, target)}${shared ? `. ${SHARED_SWITCH_NOTICE}` : ""}`);
     await refreshStatus();
   } catch (error) {
     report((error as Error).message, "error");
@@ -265,7 +269,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
             context,
             flows: {
               ...COMMAND_FLOWS,
-              switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st) }),
+              switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
             } satisfies MenuFlows,
             refreshStatus: (c, st) => updateStatus(c, st),
             activeClaude: (st) => statusBar.cachedAccount(st),
@@ -284,7 +288,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
         if (!picked) return;
         target = picked.replace(/ \(active\)$/, "");
       }
-      await switchFlow({ ctx, store: s, liveAuthPath: liveAuthPath(), target, report: (m, t) => notify(ctx, m, t), refreshStatus: () => updateStatus(ctx, s) });
+      await switchFlow({ ctx, store: s, liveAuthPath: liveAuthPath(), target, report: (m, t) => notify(ctx, m, t), refreshStatus: () => updateStatus(ctx, s), shared: !context().session });
     },
   });
 

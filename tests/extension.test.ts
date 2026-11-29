@@ -302,7 +302,7 @@ test("S16: /gentle:accounts default -> work -> default sets then deletes CLAUDE_
   const c2 = fakeCtx();
   await profile.handler("default", c2.ctx);
   assert.equal("CLAUDE_CONFIG_DIR" in process.env, false);
-  assert.equal(c2.notes[0].message, 'Switched to profile "default". Claude Code dir: (unset: Claude Code default)');
+  assert.equal(c2.notes[0].message, 'Switched to profile "default". Claude Code dir: (unset: Claude Code default). This changes the account of every other open session; start sessions with the gentle-accounts launcher to keep them apart.');
   const c3 = fakeCtx();
   await profile.handler("current", c3.ctx);
   assert.equal(c3.notes[0].message, "Active profile: default (CLAUDE_CONFIG_DIR=(unset: Claude Code default))");
