@@ -81,11 +81,33 @@ test("registers /gentle:accounts and a session_start hook", () => {
   assert.ok(events.get("session_start"));
 });
 
-test("S19: registers exactly one command, gentle:accounts, and no profile command", () => {
+test("S19: registers gentle:accounts and its desktop alias gentle-accounts, and no profile command", () => {
   const { pi, commands } = fakePi();
   gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
-  assert.deepEqual([...commands.keys()], ["gentle:accounts"]);
+  assert.deepEqual([...commands.keys()], ["gentle:accounts", "gentle-accounts"]);
   assert.equal(commands.has("profile"), false);
+});
+
+test("the gentle-accounts alias runs the same command: same description, completions and switch", async () => {
+  const { pi, commands } = fakePi();
+  gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
+  const main = commands.get("gentle:accounts") as unknown as { description: string };
+  const alias = commands.get("gentle-accounts") as unknown as { description: string };
+  assert.equal(alias.description, main.description);
+  assert.equal(commands.get("gentle-accounts"), commands.get("gentle:accounts"));
+});
+
+test("the gentle-accounts alias switches profile like gentle:accounts", async () => {
+  const { store } = setup();
+  store.create("work");
+  store.create("personal");
+  store.setCurrent("work");
+  const { pi, commands } = fakePi();
+  gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
+  const c = fakeCtx();
+  await commands.get("gentle-accounts")!.handler("personal", c.ctx);
+  assert.equal(store.current(), "personal");
+  assert.match(c.notes[0].message, /^Switched to profile "personal"/);
 });
 
 test("S19: /gentle:accounts help uses the new command name only", async () => {

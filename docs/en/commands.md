@@ -23,6 +23,10 @@ With no argument, opens the accounts menu (the same as `/gentle:accounts menu`) 
 - No profiles (picker): `No profiles. Create one with /gentle:accounts create <name>` (warning).
 - No interactive UI: shows the usage text (warning).
 
+### `/gentle-accounts`
+
+Alias of `/gentle:accounts`: the same command with the same subcommands, without the `gentle:` prefix. It exists because the Gentle Shell desktop app (gentle-shell-gpui) blocks, with a SOON label, the `gentle:` extension commands that Gentle Shell does not declare RPC-compatible. Use it from the desktop app; in a terminal both behave the same.
+
 ### `/gentle:accounts menu`
 
 Opens the accounts menu, an overlay in the style of Gentle Shell's `/gentle:profiles` panel. It is a panel of about 60% of the chat column, centered in it: when Gentle Shell shows its sidebar the panel stays beside it instead of the full terminal, with the title `Gentle Accounts` centered in the top border and the key hints at the bottom; on narrow terminals it switches to a compact layout. Without the interactive TUI it falls back to the `Switch profile` picker.

@@ -15,6 +15,9 @@ import { captureUsage } from "./usage.ts";
 import { NATIVE_USAGE_UNAVAILABLE_MESSAGE, openNativeUsage } from "./usage-chain.ts";
 import { buildUsageModel, renderUsageBox } from "./usage-view.ts";
 
+/** Same command without the `gentle:` prefix, reachable from the Gentle Shell desktop app. */
+export const ACCOUNTS_ALIAS = "gentle-accounts";
+
 /** Set by gentle-pi in the environment of every subagent process it starts. */
 const SUBAGENT_ENV = "GENTLE_PI_AGENTS_CHILD";
 
@@ -197,7 +200,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
     statusBar.stop();
   });
 
-  pi.registerCommand("gentle:accounts", {
+  const accountsCommand = {
     description: "gentle-accounts: switch between account profiles (claude-bridge, openai-codex, anthropic)",
     getArgumentCompletions: (prefix) => {
       const names = [...SUBCOMMANDS, ...store().list()].filter((n) => n.startsWith(prefix));
@@ -306,7 +309,10 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
       }
       await switchFlow({ ctx, store: s, liveAuthPath: liveAuthPath(), target, report: (m, t) => notify(ctx, m, t), refreshStatus: () => updateStatus(ctx, s), shared: !context().session });
     },
-  });
+  } satisfies Parameters<ExtensionAPI["registerCommand"]>[1];
+  // The desktop app (RPC) blocks extension commands that carry the `gentle:` prefix and that Gentle Shell does not declare, so the same command also lives under a plain name.
+  pi.registerCommand("gentle:accounts", accountsCommand);
+  pi.registerCommand(ACCOUNTS_ALIAS, accountsCommand);
 
   // Native usage first (it resolves when its overlay closes), then the account usage overlay.
   async function usageAll(ctx: ExtensionCommandContext, s: ProfileStore): Promise<void> {

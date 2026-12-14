@@ -79,7 +79,7 @@ aside .lead{color:var(--dim);font-size:12.5px;margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="wrap">
-<p class="intro"><b>gentle-shell-gpui</b> · Configuration → Packages. Click <kbd>Open accounts</kbd> (or press <kbd>⌘K</kbd> to see the palette route); inside the dialog use the actions, <kbd>Esc</kbd> closes. Layout inferred from the app's docs, not a screenshot.</p>
+<p class="intro"><b>gentle-shell-gpui</b> · Configuration → Packages. Click <kbd>Open accounts</kbd> (or press <kbd>⌘K</kbd> and type <kbd>gentle-acc</kbd>); inside the dialog use the actions, <kbd>Esc</kbd> closes. Layout inferred from the app's docs, not a screenshot.</p>
 <div class="win" aria-label="Gentle Shell desktop, Configuration, Packages">
   <div class="title"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="tab on">Configuration</span><span class="tab">agent · gentle-accounts</span><span class="ws"><span class="chip">gentle-accounts ▾</span><span class="mono" style="color:var(--acc)">work</span></span></div>
   <div class="body">
@@ -105,11 +105,11 @@ aside .lead{color:var(--dim);font-size:12.5px;margin-bottom:12px}
       <h2>Quick access</h2>
       <p class="lead">Three ways in, fastest first.</p>
       <div class="way"><div class="h"><span>⌘K palette</span><span class="badge">today</span></div>
-        <p>Every slash command is listed.</p>
-        <div class="pal"><div class="q mono">gentle:acc<span>|</span></div><div class="r sel"><span class="mono">/gentle:accounts</span><span>↵</span></div><div class="r"><span class="mono">/gentle:accounts menu</span></div></div></div>
+        <p>Every slash command is listed. <span class="mono">/gentle:accounts</span> shows SOON in the app (blocked); the alias <span class="mono">/gentle-accounts</span> is not.</p>
+        <div class="pal"><div class="q mono">gentle-acc<span>|</span></div><div class="r sel"><span class="mono">/gentle-accounts</span><span>↵</span></div><div class="r" style="opacity:.55"><span class="mono">/gentle:accounts</span><span class="badge prop">SOON</span></div></div></div>
       <div class="way"><div class="h"><span>Composer</span><span class="badge">today</span></div>
-        <p>Type the command in any agent tab.</p>
-        <div class="composer"><span class="mono">/gentle:accounts</span><span>↵</span></div></div>
+        <p>Type the alias in any agent tab.</p>
+        <div class="composer"><span class="mono">/gentle-accounts</span><span>↵</span></div></div>
       <div class="way"><div class="h"><span>Status ⓘ</span><span class="badge prop">proposed</span></div>
         <p>Extension statuses fold into one ⓘ under the composer (<span class="mono">gentle-accounts: work</span> in its tooltip). Making it clickable would open this dialog.</p>
         <div class="composer"><span>gentle-accounts: work</span><span class="info" aria-hidden="true">ⓘ</span></div></div>
@@ -126,7 +126,7 @@ aside .lead{color:var(--dim);font-size:12.5px;margin-bottom:12px}
     </div>
   </div>
 </div>
-<p class="note"><span><i>●</i> works today: ⌘K and the composer, no change in gentle-shell-gpui</span><span><u>●</u> proposed: package-row button and a clickable status ⓘ (needs a small change in the app)</span></p>
+<p class="note"><span><i>●</i> expected to work with the alias <b>/gentle-accounts</b> (⌘K and composer); <b>/gentle:accounts</b> is blocked as SOON until the app declares it RPC-compatible. Not yet verified in the app.</span><span><u>●</u> proposed: package-row button and a clickable status ⓘ (needs a small change in the app)</span></p>
 </div>
 <script>
 const veil=document.getElementById('veil'),open=document.getElementById('open'),out=document.getElementById('out');
