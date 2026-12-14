@@ -894,14 +894,18 @@ test("S31: without the TUI the menu falls back to the select picker (or usage wi
   store.create("work");
   store.create("personal");
   store.setCurrent("work");
-  for (const mode of ["rpc", undefined]) {
-    const c = menuCtx(mode, true, "personal");
-    await profile.handler("menu", c.ctx);
-    assert.equal(c.opened(), 0);
-    assert.equal(c.selects(), 1);
-    assert.equal(store.current(), "personal");
-    store.setCurrent("work");
-  }
+  const picker = menuCtx(undefined, true, "personal");
+  await profile.handler("menu", picker.ctx);
+  assert.equal(picker.opened(), 0);
+  assert.equal(picker.selects(), 1);
+  assert.equal(store.current(), "personal");
+  store.setCurrent("work");
+  // RPC (the desktop app) opens the dialog menu instead; an answer that is no action closes it without changes.
+  const rpc = menuCtx("rpc", true, "personal");
+  await profile.handler("menu", rpc.ctx);
+  assert.equal(rpc.opened(), 0);
+  assert.equal(rpc.selects(), 1);
+  assert.equal(store.current(), "work");
   const noUi = menuCtx("tui", false);
   await profile.handler("", noUi.ctx);
   assert.equal(noUi.opened(), 0);

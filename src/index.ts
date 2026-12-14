@@ -4,6 +4,7 @@ import { createStatusBar, type TimerHandle } from "./status-bar.ts";
 import { ProfileStore, MISSING_PROFILE_MESSAGE, SESSION_PROFILE_DELETE_MESSAGE, runStartupCommand, validateProfileName } from "./store.ts";
 import { LAUNCH_PROFILE_ENV, applyCurrentProfileEnv, applyStartupProfile, assertProfileReadable, ensureDefaultProfile, switchProfile } from "./auth-sync.ts";
 import { migrateToLinkedAuth } from "./auth-migrate.ts";
+import { rpcMenuAvailable, runRpcMenu } from "./menu/rpc.ts";
 import { menuAvailable, runAccountsMenu, showUsageBox, type MenuFlows, type Report } from "./menu/run.ts";
 import type { Feedback } from "./menu/view.ts";
 import { claudeLoginCommand, loginHint } from "./login.ts";
@@ -280,6 +281,17 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
             openUsageAll: (c) => usageAll(c, s),
           });
         }
+      }
+
+      if ((!sub || sub === "menu") && rpcMenuAvailable(ctx)) {
+        return runRpcMenu(ctx, {
+          context,
+          flows: {
+            ...COMMAND_FLOWS,
+            switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
+          } satisfies MenuFlows,
+          refreshStatus: (c, st) => updateStatus(c, st),
+        });
       }
 
       let target = sub;

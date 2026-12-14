@@ -8,6 +8,13 @@
       "tradeoff": "Native to the shell and keyboard-first; centered ~60% panel over the terminal, little room for provider detail",
       "width": 1240,
       "height": 780
+    },
+    {
+      "file": "02-desktop-extensions.html",
+      "title": "Desktop: Configuration → Packages",
+      "tradeoff": "Fits the desktop's own packages screen and reuses the RPC dialogs that work today; the package-row button and clickable status are proposals that need a small app change",
+      "width": 1440,
+      "height": 860
     }
   ]
 }
