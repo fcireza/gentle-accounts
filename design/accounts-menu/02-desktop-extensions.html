@@ -63,23 +63,27 @@ aside .lead{color:var(--dim);font-size:12.5px;margin-bottom:12px}
 .info{border:1px solid var(--line2);border-radius:999px;width:20px;height:20px;display:grid;place-items:center;color:var(--blue);font-size:12px}
 
 /* the RPC dialog the desktop paints for ctx.ui.select */
-.veil{position:absolute;inset:40px 0 0 0;background:#060407cc;display:none;place-items:center}
-.veil.show{display:grid}
-.dlg{width:440px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);box-shadow:0 18px 60px #000c;overflow:hidden}
-.dlg header{padding:14px 18px 8px}
-.dlg header h3{font-size:15px;font-weight:600}
-.dlg header p{color:var(--faint);font-size:12px}
-.dlg ul{list-style:none;padding:6px 8px}
-.dlg li button{width:100%;text-align:left;padding:8px 12px;border-radius:7px;color:var(--dim)}
-.dlg li button:hover,.dlg li button.sel{background:var(--accsoft);color:var(--acc)}
-.dlg footer{padding:10px 18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--faint);font-size:12px}
+.veil{position:absolute;inset:40px 0 0 0;background:#04080ccc;display:none;align-items:flex-start;justify-content:center;padding:28px 28px 0}
+.veil.show{display:flex}
+.dlg{width:min(860px,100%);border:1.5px solid #3c7a63;border-radius:18px;background:#0f161d;box-shadow:0 24px 80px #000b;overflow:hidden}
+.dlg header{display:flex;align-items:center;gap:14px;padding:18px 26px 8px}
+.dlg .tile{width:46px;height:46px;border-radius:12px;background:#16312a;color:#7de8b5;display:grid;place-items:center}
+.dlg header h3{font-size:19px;font-weight:600}
+.dlg ul{list-style:none;padding:6px 26px 10px}
+.dlg li button{position:relative;width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;height:48px;padding:0 20px;border-radius:10px;color:var(--fg);font-size:16px}
+.dlg li button.sel{background:#1b262c}
+.dlg li button.sel::before{content:"";position:absolute;left:-2px;top:7px;bottom:7px;width:4px;border-radius:2px;background:#7de8b5}
+.dlg li .n{width:34px;height:28px;border:1px solid #3a4750;border-radius:7px;display:grid;place-items:center;color:var(--dim);font-size:13px}
+.dlg footer{display:flex;justify-content:space-between;align-items:center;margin:0 26px;padding:12px 0 16px;border-top:1px solid #25313a;color:var(--faint);font-size:13px}
+.dlg footer .keys{display:flex;gap:14px}
+.dlg footer .x{border:1px solid #3a4750;border-radius:10px;padding:7px 16px;font-size:15px;color:var(--fg)}
 .note{margin-top:10px;color:var(--dim);font-size:12.5px;display:flex;gap:18px;flex-wrap:wrap}
 .note i{font-style:normal;color:var(--ok)}.note u{text-decoration:none;color:var(--warn)}
 @media(max-width:1100px){.body{grid-template-columns:1fr}nav,aside{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="wrap">
-<p class="intro"><b>gentle-shell-gpui</b> · Configuration → Packages. Click <kbd>Open accounts</kbd> (or press <kbd>⌘K</kbd> and type <kbd>gentle-acc</kbd>); inside the dialog use the actions, <kbd>Esc</kbd> closes. Layout inferred from the app's docs, not a screenshot.</p>
+<p class="intro"><b>gentle-shell-gpui</b> · Configuration → Packages. Click <kbd>Open accounts</kbd> (or press <kbd>⌘K</kbd> and type <kbd>gentle-acc</kbd>); inside the dialog use the actions, <kbd>Esc</kbd> closes. El diálogo es el real (de la captura); la pantalla Configuration → Packages está inferida de la documentación, no de una captura.</p>
 <div class="win" aria-label="Gentle Shell desktop, Configuration, Packages">
   <div class="title"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="tab on">Configuration</span><span class="tab">agent · gentle-accounts</span><span class="ws"><span class="chip">gentle-accounts ▾</span><span class="mono" style="color:var(--acc)">work</span></span></div>
   <div class="body">
@@ -118,11 +122,11 @@ aside .lead{color:var(--dim);font-size:12.5px;margin-bottom:12px}
 
   <div class="veil" id="veil" role="dialog" aria-modal="true" aria-labelledby="dt">
     <div class="dlg">
-      <header><h3 id="dt">Accounts (active: work)</h3><p>Dialog from the extension: <span class="mono">ctx.ui.select</span></p></header>
+      <header><span class="tile" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 13l1.5 1.5L8 12M11 6h9M11 13h9M4 19h16"/></svg></span><h3 id="dt">Cuentas (activo: work)</h3></header>
       <ul id="acts">
-        <li><button class="sel">Switch profile</button></li><li><button>New profile</button></li><li><button>Rename profile</button></li><li><button>Delete profile</button></li><li><button>Show Claude login command</button></li>
+        <li><button class="sel"><span>Cambiar de perfil</span><span class="n">1</span></button></li><li><button><span>Nuevo perfil</span><span class="n">2</span></button></li><li><button><span>Renombrar perfil</span><span class="n">3</span></button></li><li><button><span>Eliminar perfil</span><span class="n">4</span></button></li><li><button><span>Fijar o quitar el perfil por defecto</span><span class="n">5</span></button></li><li><button><span>Mostrar u ocultar el correo</span><span class="n">6</span></button></li><li><button><span>Mostrar comando de login de Claude</span><span class="n">7</span></button></li>
       </ul>
-      <footer><span id="out">Pick an action</span><span>Esc to close</span></footer>
+      <footer><span class="keys" id="out"><span>↑↓ navegar</span><span>↵ elegir</span><span>esc cancelar</span></span><button class="x" id="cx">Cancelar</button></footer>
     </div>
   </div>
 </div>
@@ -135,7 +139,8 @@ function hide(){veil.classList.remove('show');open.focus()}
 open.addEventListener('click',show);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&veil.classList.contains('show'))hide()});
 veil.addEventListener('click',e=>{if(e.target===veil)hide()});
+document.getElementById('cx').addEventListener('click',hide);
 document.querySelectorAll('#acts button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#acts button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');
-  out.textContent='→ '+b.textContent+' (next dialog: pick a profile)';}));
+  out.innerHTML='<span>→ '+b.firstChild.textContent+' (siguiente diálogo: elegir perfil)</span>';}));
 </script>

@@ -15,6 +15,13 @@
       "tradeoff": "Fits the desktop's own packages screen and reuses the RPC dialogs that work today; the package-row button and clickable status are proposals that need a small app change",
       "width": 1440,
       "height": 860
+    },
+    {
+      "file": "03-desktop-dialog.html",
+      "title": "Desktop: diálogo real de cuentas",
+      "tradeoff": "Fiel a la captura del desktop: el diálogo que pinta la app para ctx.ui.select, con teclas y atajos 1–N; no permite más que lista, texto y confirmar, sin overlay ni paneles propios",
+      "width": 1180,
+      "height": 820
     }
   ]
 }

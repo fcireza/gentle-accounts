@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Desktop: diálogo de cuentas (captura real)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--bg:#0a0f16;--panel:#0f161d;--line:#25313a;--line2:#3a4750;--edge:#3c7a63;--fg:#f1f5f4;--dim:#9fb0ab;--faint:#6b7b76;--sel:#1b262c;--acc:#7de8b5;--tile:#16312a}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:24px;display:grid;place-items:center}
+.wrap{width:min(1100px,100%)}
+.intro{color:var(--dim);font-size:13px;margin-bottom:10px}
+.intro b{color:var(--fg)}
+kbd{border:1px solid var(--line2);border-radius:5px;padding:0 6px;font:12px ui-monospace,Menlo,monospace;color:var(--fg)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* the app window behind the dialog */
+.stage{position:relative;height:720px;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  background:radial-gradient(900px 500px at 0% 100%,#0f2a22 0,transparent 60%),radial-gradient(700px 400px at 100% 0%,#101a2b 0,transparent 60%),var(--bg)}
+.convo{position:absolute;inset:0;padding:22px 30px;color:var(--faint);font-size:13.5px;display:flex;flex-direction:column;gap:12px}
+.convo .you{align-self:flex-end;background:#16212a;color:var(--dim);border-radius:10px;padding:6px 12px}
+.card{border:1px solid var(--line);border-radius:10px;background:#0d141a;padding:10px 14px;color:var(--dim);max-width:640px;white-space:pre-wrap}
+.card small{display:block;color:var(--faint);font-size:11.5px;margin-bottom:2px;font-family:ui-monospace,Menlo,monospace}
+.composer{position:absolute;left:30px;right:30px;bottom:22px;border:1px solid var(--line2);border-radius:14px;padding:12px 16px;color:var(--faint);background:#0c1218;display:flex;justify-content:space-between}
+
+/* the dialog, as the app paints ctx.ui.select / input */
+.scrim{position:absolute;inset:0;display:none;align-items:flex-start;justify-content:center;padding:36px 36px 0;background:#04080ccc}
+.scrim.show{display:flex}
+.dlg{width:min(1020px,100%);border:1.5px solid var(--edge);border-radius:20px;background:var(--panel);box-shadow:0 24px 80px #000b;overflow:hidden}
+.dlg header{display:flex;align-items:center;gap:16px;padding:22px 32px 12px}
+.tile{width:56px;height:56px;border-radius:14px;background:var(--tile);color:var(--acc);display:grid;place-items:center}
+.dlg h1{font-size:22px;font-weight:600}
+.dlg .hint{color:var(--dim);font-size:13px;padding:0 32px 6px}
+ul{list-style:none;padding:8px 32px 14px}
+li[role=option]{position:relative;display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 24px;border-radius:12px;font-size:19px;cursor:pointer}
+li[aria-selected=true]{background:var(--sel)}
+li[aria-selected=true]::before{content:"";position:absolute;left:-2px;top:8px;bottom:8px;width:5px;border-radius:3px;background:var(--acc)}
+.num{width:42px;height:34px;border:1px solid var(--line2);border-radius:8px;display:grid;place-items:center;color:var(--dim);font-size:15px}
+.field{margin:8px 32px 18px;border:1px solid var(--line2);border-radius:12px;padding:14px 18px;font-size:18px;background:#0b1117}
+.field span{color:var(--faint)}
+.dlg footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 32px 22px;margin:0 32px;padding-left:0;padding-right:0;border-top:1px solid var(--line);color:var(--faint);font-size:15px}
+.keys{display:flex;gap:18px;align-items:center}
+.keys kbd{font-size:14px;padding:3px 9px;border-radius:8px}
+.cancel{border:1px solid var(--line2);border-radius:12px;padding:10px 22px;font-size:18px;color:var(--fg)}
+.cancel:hover{background:var(--sel)}
+.note{margin-top:10px;color:var(--dim);font-size:12.5px;display:flex;gap:18px;flex-wrap:wrap}
+.note i{font-style:normal;color:var(--acc)}
+.reopen{position:absolute;left:30px;bottom:96px}
+.reopen button{border:1px solid var(--edge);border-radius:10px;padding:8px 16px;color:var(--acc)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<div class="wrap">
+<p class="intro"><b>Diálogo real</b> (de tu captura): <kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>↵</kbd> elegir · <kbd>1</kbd>…<kbd>8</kbd> atajo · <kbd>Esc</kbd> volver o cancelar. Los resultados se simulan. El color de acento sigue el tema de la app.</p>
+<div class="stage" id="stage" aria-label="Gentle Shell desktop con el diálogo de cuentas">
+  <div class="convo" aria-live="polite" id="convo">
+    <div class="you">/gentle-accounts</div>
+  </div>
+  <div class="composer" aria-hidden="true"><span>Escribe un mensaje o / para comandos</span><span>claude-sonnet-5-5 · medio</span></div>
+  <div class="reopen" id="reopen" hidden><button id="again">Abrir de nuevo (/gentle-accounts)</button></div>
+
+  <div class="scrim show" id="scrim">
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="title">
+      <header>
+        <span class="tile" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 13l1.5 1.5L8 12M11 6h9M11 13h9M4 19h16"/></svg></span>
+        <h1 id="title"></h1>
+      </header>
+      <p class="hint" id="hint" hidden></p>
+      <div class="field" id="field" hidden><span>work</span></div>
+      <ul id="list" role="listbox" aria-labelledby="title"></ul>
+      <footer>
+        <span class="keys"><span><kbd>↑↓</kbd> navegar</span><span><kbd>↵</kbd> elegir</span><span><kbd>esc</kbd> cancelar</span></span>
+        <button class="cancel" id="cancel">Cancelar</button>
+      </footer>
+    </div>
+  </div>
+</div>
+<p class="note"><span><i>●</i> real: el diálogo, sus teclas, los atajos 1–N y el idioma de la app</span><span><i>●</i> opciones de la versión actual: Adoptar el login (solo si se detectó uno) y Ver el uso (solo con el cuadro activo)</span><span><i>●</i> inferido: el resultado como tarjeta del comando en la conversación</span></p>
+</div>
+<script>
+const ACTIONS=["Cambiar de perfil","Nuevo perfil","Renombrar perfil","Eliminar perfil","Fijar o quitar el perfil por defecto","Mostrar u ocultar el correo","Ver el uso de las cuentas","Mostrar comando de login de Claude"];
+const state={screen:"menu",row:0,profiles:["fd","personal"],active:"fd"};
+const $=id=>document.getElementById(id);
+const scrim=$("scrim"),list=$("list"),convo=$("convo");
+function items(){return state.screen==="menu"?ACTIONS:state.screen==="pick"?state.profiles.map(p=>p===state.active?p+" (activo)":p):[]}
+function render(){
+  const input=state.screen==="input";
+  $("title").textContent=state.screen==="menu"?"Cuentas (activo: "+state.active+")":state.screen==="pick"?state.action:"Nombre del nuevo perfil";
+  $("field").hidden=!input;list.hidden=input;
+  list.innerHTML="";
+  items().forEach((t,i)=>{const li=document.createElement("li");li.role="option";li.id="o"+i;li.setAttribute("aria-selected",i===state.row);
+    li.innerHTML="<span></span><span class='num'>"+(i+1)+"</span>";li.firstChild.textContent=t;
+    li.addEventListener("click",()=>{state.row=i;choose()});list.appendChild(li)});
+  list.setAttribute("aria-activedescendant","o"+state.row);
+}
+function say(text){const c=document.createElement("div");c.className="card";c.innerHTML="<small>/gentle-accounts</small>";c.append(text);convo.appendChild(c)}
+function close(){scrim.classList.remove("show");$("reopen").hidden=false;$("again").focus()}
+function open(){scrim.classList.add("show");$("reopen").hidden=true;state.screen="menu";state.row=0;render()}
+function choose(){
+  if(state.screen==="menu"){
+    const a=ACTIONS[state.row];
+    if(state.row===0||state.row===2||state.row===3||state.row===4||state.row===7){state.action=a;state.screen="pick";state.row=0;render()}
+    else if(state.row===1){state.screen="input";render()}
+    else if(state.row===5){say("Correo visible. La barra de estado muestra el correo completo.");render()}
+    else{say("Cuenta fd · 5h 12% · 7d 40%");render()}
+  } else if(state.screen==="pick"){
+    const p=state.profiles[state.row];
+    if(state.row===0&&state.action==="Cambiar de perfil"&&p===state.active)say('Ya estás en el perfil "'+p+'".');
+    else if(state.action==="Cambiar de perfil"){say('Cambiado al perfil "'+p+'". Carpeta de Claude Code: ~/.gentle-shell/agent/profiles/'+p+'/claude');state.active=p}
+    else if(state.action==="Fijar o quitar el perfil por defecto")say('Perfil de sesión fijado en "'+p+'". Las sesiones nuevas empiezan en él.');
+    else say(state.action+": "+p);
+    state.screen="menu";state.row=0;render();
+  } else {say('Perfil "work" creado. Cambia con /gentle-accounts work, luego /login para Codex o Anthropic y /gentle-accounts login claude para Claude.');state.screen="menu";state.row=0;render()}
+}
+function back(){if(state.screen==="menu")close();else{state.screen="menu";state.row=0;render()}}
+document.addEventListener("keydown",e=>{
+  if(!scrim.classList.contains("show"))return;
+  const n=items().length;
+  if(e.key==="ArrowDown"){state.row=(state.row+1)%Math.max(n,1);render();e.preventDefault()}
+  else if(e.key==="ArrowUp"){state.row=(state.row-1+n)%Math.max(n,1);render();e.preventDefault()}
+  else if(e.key==="Enter"){choose();e.preventDefault()}
+  else if(e.key==="Escape"){back()}
+  else if(/^[1-9]$/.test(e.key)&&state.screen!=="input"&&+e.key<=n){state.row=+e.key-1;choose()}
+});
+$("cancel").addEventListener("click",back);
+$("again").addEventListener("click",open);
+render();
+</script>
