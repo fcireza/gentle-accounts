@@ -120,3 +120,40 @@ test("a Spanish answer is matched by action, so the menu works in either languag
   assert.deepEqual(r.switched, ["extra"]);
   assert.match(r.notes[0], /^Perfil "nuevo" creado\. Cambia con \/gentle-accounts nuevo/);
 });
+
+test("the menu looks the language up again on each round, but keeps one language inside a round", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gentle-accounts-app-"));
+  const settings = join(dir, "settings.json");
+  writeFileSync(settings, JSON.stringify({ interfaceLanguage: "es" }));
+  const agentDir = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-"));
+  const store = new ProfileStore(agentDir);
+  store.create("work");
+  store.setCurrent("work");
+  const before = { host: process.env.GENTLE_SHELL_INTERACTIVE_HOST, data: process.env.GENTLE_SHELL_GPUI_DATA_DIR };
+  process.env.GENTLE_SHELL_INTERACTIVE_HOST = "1";
+  process.env.GENTLE_SHELL_GPUI_DATA_DIR = dir;
+  const rounds: { title: string; options: string[] }[] = [];
+  const ctx = {
+    hasUI: true,
+    mode: "rpc",
+    ui: {
+      notify: () => {},
+      confirm: async () => true,
+      // Round 1 picks "New profile" and the app language changes while its input is open; round 2 then cancels.
+      select: async (title: string, options: string[]) => (rounds.push({ title, options }), rounds.length === 1 ? options[1] : undefined),
+      input: async () => (writeFileSync(settings, JSON.stringify({ interfaceLanguage: "en" })), undefined),
+    },
+  } as unknown as ExtensionCommandContext;
+  try {
+    await runRpcMenu(ctx, { context: () => ({ store, liveAuthPath: join(agentDir, "live-credentials") }), flows: { ...COMMAND_FLOWS, switchTo: async () => {} }, refreshStatus: async () => {} });
+  } finally {
+    for (const [key, value] of [["GENTLE_SHELL_INTERACTIVE_HOST", before.host], ["GENTLE_SHELL_GPUI_DATA_DIR", before.data]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+  assert.equal(rounds[0].title, "Cuentas (activo: work)");
+  assert.deepEqual(rounds[0].options, ["Cambiar de perfil", "Nuevo perfil", "Renombrar perfil", "Eliminar perfil", "Mostrar comando de login de Claude"]);
+  assert.equal(rounds[1].title, "Accounts (active: work)");
+  assert.deepEqual(rounds[1].options, ["Switch profile", "New profile", "Rename profile", "Delete profile", "Show Claude login command"]);
+});
