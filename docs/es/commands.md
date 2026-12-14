@@ -18,7 +18,7 @@ Disponible dentro de Gentle Shell y pi. Al presionar Tab después de `/gentle:ac
 
 ### `/gentle:accounts`
 
-Sin argumentos, abre el menú de cuentas (igual que `/gentle:accounts menu`) cuando la TUI interactiva está disponible. En modo RPC (la app de escritorio Gentle Shell) abre un menú de diálogos con `Switch profile`, `New profile`, `Rename profile`, `Delete profile` y `Show Claude login command`; el perfil activo aparece con la etiqueta `(active)` y cerrar un diálogo vuelve a salir del menú. En modo print o json abre un selector titulado `Switch profile` con todos los perfiles. Elegir uno cambia a ese perfil, igual que `/gentle:accounts <name>`; cerrar el selector no hace nada.
+Sin argumentos, abre el menú de cuentas (igual que `/gentle:accounts menu`) cuando la TUI interactiva está disponible. En modo RPC (la app de escritorio Gentle Shell) abre un menú de diálogos con `Switch profile`, `New profile`, `Rename profile`, `Delete profile` y `Show Claude login command`; el perfil activo aparece con la etiqueta `(active)` y cancelar un diálogo de nivel inferior (perfil, nombre o confirmación) vuelve al menú, y solo cancelar el primer selector lo cierra. En modo print o json abre un selector titulado `Switch profile` con todos los perfiles. Elegir uno cambia a ese perfil, igual que `/gentle:accounts <name>`; cerrar el selector no hace nada.
 
 - Sin perfiles (selector): `No profiles. Create one with /gentle:accounts create <name>` (advertencia).
 - Sin interfaz interactiva: muestra el texto de uso (advertencia).
