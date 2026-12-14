@@ -1,5 +1,5 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { t, type MessageKey } from "../i18n.ts";
+import { interfaceLanguage, t as translate, type MessageKey } from "../i18n.ts";
 import { claudeLoginCommand, loginHint } from "../login.ts";
 import type { ProfileStore } from "../store.ts";
 import type { MenuFlows, Report } from "./run.ts";
@@ -27,6 +27,9 @@ const ACTIONS = [
 /** `select`, `input` and `confirm` are the only dialogs an RPC host answers (`custom()` returns undefined). */
 export async function runRpcMenu(ctx: ExtensionCommandContext, deps: RpcMenuDeps): Promise<void> {
   const report: Report = (message, type = "info") => ctx.ui.notify(message, type);
+  // One lookup per round of the menu, so a dialog never mixes two languages if the app language changes meanwhile.
+  let language = interfaceLanguage();
+  const t = (key: MessageKey, vars: Record<string, string | number> = {}) => translate(key, vars, language);
   const pickProfile = async (title: string, store: ProfileStore): Promise<string | undefined> => {
     const names = store.list();
     if (!names.length) return void report(t("noProfiles"), "warning");
@@ -36,6 +39,7 @@ export async function runRpcMenu(ctx: ExtensionCommandContext, deps: RpcMenuDeps
     return picked?.endsWith(suffix) ? picked.slice(0, -suffix.length) : picked;
   };
   for (;;) {
+    language = interfaceLanguage();
     const { store, liveAuthPath } = deps.context();
     const current = store.current();
     const labels = ACTIONS.map((a) => t(a.label));

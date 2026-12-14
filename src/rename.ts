@@ -1,12 +1,9 @@
-import { MESSAGES, t } from "./i18n.ts";
+import { t } from "./i18n.ts";
 import { applyClaudeConfigEnv } from "./auth-sync.ts";
 import { liveSessionHomesOn, sweepSessionHomes } from "./session-home.ts";
 import type { ProfileStore } from "./store.ts";
 
 export const RENAMED_MESSAGE = (from: string, to: string): string => t("renamed", { from, to });
-
-/** Added when the renamed profile was the current one: other open sessions still hold the old Claude dir path. */
-export const RENAMED_CURRENT_NOTE = MESSAGES.renamedCurrentNote.en;
 
 export const IN_USE_MESSAGE = (name: string): string => t("renameInUse", { name });
 

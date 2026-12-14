@@ -79,7 +79,11 @@ export function commandName(env: NodeJS.ProcessEnv = process.env): string {
   return isDesktopHost(env) ? "/gentle-accounts" : "/gentle:accounts";
 }
 
-/** The text for `key` in the interface language, placeholders filled in one pass (a value is never expanded again). */
+/**
+ * The text for `key` in the interface language, placeholders filled in one pass (a value is never expanded again).
+ * Without `language` it reads the app settings (a file read inside the desktop app): a flow that builds several texts
+ * resolves `interfaceLanguage()` once and passes it.
+ */
 export function t(key: MessageKey, vars: Record<string, string | number> = {}, language: Language = interfaceLanguage()): string {
   return MESSAGES[key][language].replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
 }

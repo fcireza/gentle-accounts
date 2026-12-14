@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { ProfileStore, INVALID_NAME_MESSAGE, MISSING_PROFILE_MESSAGE, RESERVED_NAME_MESSAGE } from "../src/store.ts";
 import { writeAuthFile } from "../src/auth-sync.ts";
 import { buildSessionHome } from "../src/session-home.ts";
-import { renameProfile, IN_USE_MESSAGE, RENAMED_MESSAGE, RENAMED_CURRENT_NOTE } from "../src/rename.ts";
+import { renameProfile, IN_USE_MESSAGE, RENAMED_MESSAGE } from "../src/rename.ts";
+import { MESSAGES } from "../src/i18n.ts";
+
+const RENAMED_CURRENT_NOTE = MESSAGES.renamedCurrentNote.en;
 
 function setup() {
   const agentDir = realpathSync(mkdtempSync(join(tmpdir(), "gentle-accounts-rename-")));

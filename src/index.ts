@@ -4,7 +4,7 @@ import { createStatusBar, type TimerHandle } from "./status-bar.ts";
 import { ProfileStore, MISSING_PROFILE_MESSAGE, SESSION_PROFILE_DELETE_MESSAGE, runStartupCommand, validateProfileName } from "./store.ts";
 import { LAUNCH_PROFILE_ENV, applyCurrentProfileEnv, applyStartupProfile, assertProfileReadable, ensureDefaultProfile, switchProfile } from "./auth-sync.ts";
 import { migrateToLinkedAuth } from "./auth-migrate.ts";
-import { MESSAGES, commandName, t } from "./i18n.ts";
+import { commandName, interfaceLanguage, t } from "./i18n.ts";
 import { rpcMenuAvailable, runRpcMenu } from "./menu/rpc.ts";
 import { menuAvailable, runAccountsMenu, showUsageBox, type MenuFlows, type Report } from "./menu/run.ts";
 import type { Feedback } from "./menu/view.ts";
@@ -68,25 +68,24 @@ export interface SwitchFlowOptions {
   shared?: boolean;
 }
 
-export const SHARED_SWITCH_NOTICE = MESSAGES.sharedSwitch.en;
-
 /**
  * The one safe switch of `/gentle:accounts <name>` and the menu: name and existence checks, the idle rule,
  * an atomic readability check, the default-profile guard, the switch, the model registry and status refresh.
  */
 export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, refreshStatus, shared }: SwitchFlowOptions): Promise<void> {
+  const language = interfaceLanguage(); // once per flow: every text of one switch is in the same language
   const invalid = validateProfileName(target);
   if (invalid) return report(invalid, "error");
   if (!s.exists(target)) return report(MISSING_PROFILE_MESSAGE(target), "error");
-  if (!ctx.isIdle()) return report(t("waitTurn"), "warning");
+  if (!ctx.isIdle()) return report(t("waitTurn", {}, language), "warning");
   try {
     assertProfileReadable(s, target); // atomic: nothing is created if the target is corrupt
     // Never drop a live login that no profile holds yet (same rule as the launcher).
     ensureDefaultProfile({ store: s, liveAuthPath, env: process.env });
     const result = switchProfile({ store: s, liveAuthPath, env: process.env, to: target });
-    if (result.status === "noop") return report(t("alreadyOn", { name: target }));
+    if (result.status === "noop") return report(t("alreadyOn", { name: target }, language));
     await ctx.modelRegistry.refresh();
-    report(`${t("switched", { name: target, dir: displayDir(s, target) })}${shared ? `. ${t("sharedSwitch")}` : ""}`);
+    report(`${t("switched", { name: target, dir: displayDir(s, target) }, language)}${shared ? `. ${t("sharedSwitch", {}, language)}` : ""}`);
     await refreshStatus();
   } catch (error) {
     report((error as Error).message, "error");

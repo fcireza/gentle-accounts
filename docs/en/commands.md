@@ -29,7 +29,7 @@ Alias of `/gentle:accounts`: the same command with the same subcommands, without
 
 #### Language in the desktop app
 
-Inside the Gentle Shell desktop app the menu dialogs and the messages of the switch, create, rename and delete flows follow the app's interface language (**Configuration → Appearance → Language**, saved as `interfaceLanguage`): English or Spanish. The app does not pass its language to the extension, so it is read from the app's own `settings.json` (in `GENTLE_SHELL_GPUI_DATA_DIR`, or the platform's data folder). With no language saved, or if the file cannot be read, the texts are in English. In a terminal and in the `gentle-accounts` launcher the messages stay in English. Texts that come from Claude Code, Pi or a failing file read are not translated.
+Inside the Gentle Shell desktop app the menu dialogs and the messages of the switch, create, rename and delete flows follow the app's interface language (**Configuration → Appearance → Language**, saved as `interfaceLanguage`): English or Spanish. The app does not pass its language to the extension, so it is read from the app's own `settings.json` (in `GENTLE_SHELL_GPUI_DATA_DIR`, or the platform's data folder). With no language saved, or if the file cannot be read, the texts are in English. In a terminal and in the `gentle-accounts` launcher the messages stay in English, unless that terminal inherited `GENTLE_SHELL_INTERACTIVE_HOST` from the app: the marker alone is what says "desktop". Texts that come from Claude Code, Pi or a failing file read are not translated.
 
 ### `/gentle:accounts menu`
 
