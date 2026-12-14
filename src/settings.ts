@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./store.ts";
@@ -44,7 +45,7 @@ export interface EmailCommandResult {
 export function runEmailCommand(arg: string, path: string, usagePrefix: string): EmailCommandResult {
   if (!arg) {
     return {
-      message: getShowEmail(path) ? "Email display: shown (full email in the status bar)" : "Email display: hidden (not shown in the status bar)",
+      message: t(getShowEmail(path) ? "emailStateShown" : "emailStateHidden"),
       type: "info",
       changed: false,
     };
@@ -54,11 +55,11 @@ export function runEmailCommand(arg: string, path: string, usagePrefix: string):
       setShowEmail(path, arg === "show");
     } catch (error) {
       const code = (error as { code?: string } | null)?.code ?? "unknown error";
-      return { message: `Could not save the email display setting (${code}).`, type: "error", changed: false };
+      return { message: t("emailSaveFailed", { code }), type: "error", changed: false };
     }
     return arg === "show"
-      ? { message: "Email display set to shown. The status bar shows the full email.", type: "info", changed: true }
-      : { message: "Email display set to hidden. The status bar does not show the email.", type: "info", changed: true };
+      ? { message: t("emailSetShown"), type: "info", changed: true }
+      : { message: t("emailSetHidden"), type: "info", changed: true };
   }
   return { message: `Usage: ${usagePrefix} email [show|hide]`, type: "warning", changed: false };
 }

@@ -922,7 +922,8 @@ test("S31: without the TUI the menu falls back to the select picker (or usage wi
   assert.equal(picker.selects(), 1);
   assert.equal(store.current(), "personal");
   store.setCurrent("work");
-  // RPC (the desktop app) opens the dialog menu instead; an answer that is no action closes it without changes.
+  // RPC (the desktop app) opens the dialog menu instead. "personal" is a profile, not one of its actions: the menu
+  // closes on it and switches nothing, which also shows the old picker is not what ran.
   const rpc = menuCtx("rpc", true, "personal");
   await profile.handler("menu", rpc.ctx);
   assert.equal(rpc.opened(), 0);

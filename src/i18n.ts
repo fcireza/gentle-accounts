@@ -39,6 +39,23 @@ export const MESSAGES = {
   actionRename: { en: "Rename profile", es: "Renombrar perfil" },
   actionDelete: { en: "Delete profile", es: "Eliminar perfil" },
   actionLogin: { en: "Show Claude login command", es: "Mostrar comando de login de Claude" },
+  actionDefault: { en: "Set or clear the default profile", es: "Fijar o quitar el perfil por defecto" },
+  actionEmail: { en: "Show or hide the email", es: "Mostrar u ocultar el correo" },
+  actionAdopt: { en: "Adopt the detected login", es: "Adoptar el login detectado" },
+  actionUsage: { en: "Show the account usage", es: "Ver el uso de las cuentas" },
+  adoptName: { en: "Name for the detected login", es: "Nombre para el login detectado" },
+  adopted: { en: 'Adopted the detected login as profile "{name}".', es: 'Login detectado adoptado como perfil "{name}".' },
+  adoptLinked: { en: "Cannot adopt a live login while the credentials file is linked to a profile: a login made there is saved in the current profile.", es: "No se puede adoptar un login activo mientras el archivo de credenciales está enlazado a un perfil: un login hecho ahí se guarda en el perfil actual." },
+  adoptGone: { en: "The detected login is no longer there. Open the menu again.", es: "El login detectado ya no está. Abre el menú de nuevo." },
+  startupShown: { en: "Session profile: {name}", es: "Perfil de sesión: {name}" },
+  startupNone: { en: "Session profile: none (new sessions start on the last used profile: {current})", es: "Perfil de sesión: ninguno (las sesiones nuevas empiezan en el último perfil usado: {current})" },
+  startupCleared: { en: "Session profile cleared. New sessions start on the last used profile.", es: "Perfil de sesión quitado. Las sesiones nuevas empiezan en el último perfil usado." },
+  startupSet: { en: 'Session profile set to "{name}". New sessions start on it.', es: 'Perfil de sesión fijado en "{name}". Las sesiones nuevas empiezan en él.' },
+  emailStateShown: { en: "Email display: shown (full email in the status bar)", es: "Correo: visible (el correo completo en la barra de estado)" },
+  emailStateHidden: { en: "Email display: hidden (not shown in the status bar)", es: "Correo: oculto (no se muestra en la barra de estado)" },
+  emailSetShown: { en: "Email display set to shown. The status bar shows the full email.", es: "Correo visible. La barra de estado muestra el correo completo." },
+  emailSetHidden: { en: "Email display set to hidden. The status bar does not show the email.", es: "Correo oculto. La barra de estado no muestra el correo." },
+  emailSaveFailed: { en: "Could not save the email display setting ({code}).", es: "No se pudo guardar el ajuste del correo ({code})." },
   newProfileName: { en: "New profile name", es: "Nombre del nuevo perfil" },
   renameTo: { en: 'Rename profile "{name}" to', es: 'Renombrar el perfil "{name}" a' },
   noProfiles: { en: "No profiles. Create one with New profile.", es: "No hay perfiles. Crea uno con Nuevo perfil." },
@@ -55,17 +72,32 @@ function appDataDir(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: str
   return join(env.XDG_DATA_HOME || join(home, ".local", "share"), "gentle-shell-gpui");
 }
 
-/** True inside the Gentle Shell desktop app, which starts every tab with `GENTLE_SHELL_INTERACTIVE_HOST`. */
-export function isDesktopHost(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.GENTLE_SHELL_INTERACTIVE_HOST);
+/** True when `argv` starts Pi as an RPC backend: `--mode rpc` or `--mode=rpc`. */
+function isRpcMode(argv: readonly string[]): boolean {
+  return argv.some((arg, i) => arg === "--mode=rpc" || (arg === "--mode" && argv[i + 1] === "rpc"));
+}
+
+/**
+ * True inside the Gentle Shell desktop app: this process is an RPC backend (`--mode rpc`) started with the desktop's
+ * `GENTLE_SHELL_INTERACTIVE_HOST`. The variable alone is not enough: every process an agent starts from its bash tool
+ * inherits it (and `GENTLE_SHELL_GPUI_INSTANCE`), the `gentle-accounts` CLI included, and those are not the desktop.
+ */
+export function isDesktopHost(env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): boolean {
+  return Boolean(env.GENTLE_SHELL_INTERACTIVE_HOST) && isRpcMode(argv);
+}
+
+export interface LanguageOptions {
+  platform?: NodeJS.Platform;
+  home?: string;
+  argv?: readonly string[];
 }
 
 /**
  * The desktop app's `interfaceLanguage` (Configuration → Appearance → Language), read from its settings file because the
  * app does not pass it to the backend. Anywhere else, and for anything unreadable, the language is English.
  */
-export function interfaceLanguage(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): Language {
-  if (!isDesktopHost(env)) return "en";
+export function interfaceLanguage(env: NodeJS.ProcessEnv = process.env, { platform = process.platform, home = homedir(), argv = process.argv }: LanguageOptions = {}): Language {
+  if (!isDesktopHost(env, argv)) return "en";
   try {
     const settings = JSON.parse(readFileSync(join(appDataDir(env, platform, home), "settings.json"), "utf8")) as { interfaceLanguage?: unknown };
     return typeof settings.interfaceLanguage === "string" && settings.interfaceLanguage.toLowerCase().startsWith("es") ? "es" : "en";
@@ -75,8 +107,8 @@ export function interfaceLanguage(env: NodeJS.ProcessEnv = process.env, platform
 }
 
 /** The command as the user types it here: the desktop app blocks `/gentle:accounts`, so it gets the alias. */
-export function commandName(env: NodeJS.ProcessEnv = process.env): string {
-  return isDesktopHost(env) ? "/gentle-accounts" : "/gentle:accounts";
+export function commandName(env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): string {
+  return isDesktopHost(env, argv) ? "/gentle-accounts" : "/gentle:accounts";
 }
 
 /**

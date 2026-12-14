@@ -2,10 +2,11 @@ import { applyClaudeConfigEnv, pickFreshest, readAuthFile, transferCovered, writ
 import type { DetectedLogin } from "./detect.ts";
 import { ProfileStore } from "./store.ts";
 import { isAuthLinked } from "./auth-link.ts";
+import { t } from "./i18n.ts";
 
-export const LINKED_ADOPT_MESSAGE = "Cannot adopt a live login while the credentials file is linked to a profile: a login made there is saved in the current profile.";
+export const LINKED_ADOPT_MESSAGE = (): string => t("adoptLinked");
 
-export const ADOPTED_MESSAGE = (name: string): string => `Adopted the detected login as profile "${name}".`;
+export const ADOPTED_MESSAGE = (name: string): string => t("adopted", { name });
 
 export interface AdoptOptions {
   store: ProfileStore;
@@ -29,14 +30,14 @@ export function adoptLogin({ store, liveAuthPath, env, login, name }: AdoptOptio
       return { ok: true, message: ADOPTED_MESSAGE(name) };
     }
     // A linked live file is the current profile's own file: there is no separate login to adopt (S5).
-    if (isAuthLinked(liveAuthPath)) return { ok: false, message: LINKED_ADOPT_MESSAGE };
+    if (isAuthLinked(liveAuthPath)) return { ok: false, message: LINKED_ADOPT_MESSAGE() };
     // Read every file before writing any, so a corrupt file fails without touching the others.
     const live = readAuthFile(liveAuthPath);
     const previous = store.current();
     const outgoing = previous ? readAuthFile(store.authPath(previous)) : null;
     const entries: AuthData = {};
     for (const provider of login.providers) {
-      if (!(provider in live)) return { ok: false, message: "The detected login is no longer there. Open the menu again." };
+      if (!(provider in live)) return { ok: false, message: t("adoptGone") };
       entries[provider] = live[provider];
     }
     store.create(name);

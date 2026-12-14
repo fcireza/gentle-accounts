@@ -144,6 +144,11 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
 
   const statusBar = createStatusBar({ store, showEmail, runClaudeStatus: deps.runClaudeStatus, startTimer, stopTimer });
   const updateStatus = statusBar.update;
+  /** The flows both menus share: the command's own, the switch knowing whether it moves the profile every session shares. */
+  const menuFlows = (): MenuFlows => ({
+    ...COMMAND_FLOWS,
+    switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
+  });
 
   pi.on("session_start", async (event, ctx) => {
     const { store: s, session } = context();
@@ -275,10 +280,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
         if (menuAvailable(ctx)) {
           return runAccountsMenu(ctx, {
             context,
-            flows: {
-              ...COMMAND_FLOWS,
-              switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
-            } satisfies MenuFlows,
+            flows: menuFlows(),
             refreshStatus: (c, st) => updateStatus(c, st),
             activeClaude: (st) => statusBar.cachedAccount(st),
             openUsageAll: (c) => usageAll(c, s),
@@ -287,14 +289,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
       }
 
       if ((!sub || sub === "menu") && rpcMenuAvailable(ctx)) {
-        return runRpcMenu(ctx, {
-          context,
-          flows: {
-            ...COMMAND_FLOWS,
-            switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
-          } satisfies MenuFlows,
-          refreshStatus: (c, st) => updateStatus(c, st),
-        });
+        return runRpcMenu(ctx, { context, flows: menuFlows(), refreshStatus: (c, st) => updateStatus(c, st) });
       }
 
       let target = sub;

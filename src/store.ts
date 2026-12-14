@@ -291,18 +291,16 @@ export function runStartupCommand(store: ProfileStore, arg: string): { ok: boole
     const startup = store.startup();
     return {
       ok: true,
-      message: startup
-        ? `Session profile: ${startup}`
-        : `Session profile: none (new sessions start on the last used profile: ${store.current() ?? "none"})`,
+      message: startup ? t("startupShown", { name: startup }) : t("startupNone", { current: store.current() ?? "none" }),
     };
   }
   if (arg === "last") {
     store.clearStartup();
-    return { ok: true, message: "Session profile cleared. New sessions start on the last used profile." };
+    return { ok: true, message: t("startupCleared") };
   }
   const invalid = validateProfileName(arg);
   if (invalid) return { ok: false, message: invalid };
   if (!store.exists(arg)) return { ok: false, message: MISSING_PROFILE_MESSAGE(arg) };
   store.setStartup(arg);
-  return { ok: true, message: `Session profile set to "${arg}". New sessions start on it.` };
+  return { ok: true, message: t("startupSet", { name: arg }) };
 }
