@@ -4,6 +4,8 @@ import { createStatusBar, type TimerHandle } from "./status-bar.ts";
 import { ProfileStore, MISSING_PROFILE_MESSAGE, SESSION_PROFILE_DELETE_MESSAGE, runStartupCommand, validateProfileName } from "./store.ts";
 import { LAUNCH_PROFILE_ENV, applyCurrentProfileEnv, applyStartupProfile, assertProfileReadable, ensureDefaultProfile, switchProfile } from "./auth-sync.ts";
 import { migrateToLinkedAuth } from "./auth-migrate.ts";
+import { commandName, interfaceLanguage, t } from "./i18n.ts";
+import { rpcMenuAvailable, runRpcMenu } from "./menu/rpc.ts";
 import { menuAvailable, runAccountsMenu, showUsageBox, type MenuFlows, type Report } from "./menu/run.ts";
 import type { Feedback } from "./menu/view.ts";
 import { claudeLoginCommand, loginHint } from "./login.ts";
@@ -13,6 +15,12 @@ import { resolveContext } from "./session-home.ts";
 import { captureUsage } from "./usage.ts";
 import { NATIVE_USAGE_UNAVAILABLE_MESSAGE, openNativeUsage } from "./usage-chain.ts";
 import { buildUsageModel, renderUsageBox } from "./usage-view.ts";
+
+/** Same command without the `gentle:` prefix, reachable from the Gentle Shell desktop app. */
+export const ACCOUNTS_ALIAS = "gentle-accounts";
+
+/** Set by gentle-pi in the environment of every subagent process it starts. */
+const SUBAGENT_ENV = "GENTLE_PI_AGENTS_CHILD";
 
 const USAGE = [
   "/gentle:accounts                 open the accounts menu (picker without the TUI)",
@@ -56,25 +64,28 @@ export interface SwitchFlowOptions {
   target: string;
   report: Report;
   refreshStatus: () => Promise<void>;
+  /** True outside a launcher session home: the switch moves the shared profile, so it reaches every other open session. */
+  shared?: boolean;
 }
 
 /**
  * The one safe switch of `/gentle:accounts <name>` and the menu: name and existence checks, the idle rule,
  * an atomic readability check, the default-profile guard, the switch, the model registry and status refresh.
  */
-export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, refreshStatus }: SwitchFlowOptions): Promise<void> {
+export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, refreshStatus, shared }: SwitchFlowOptions): Promise<void> {
+  const language = interfaceLanguage(); // once per flow: every text of one switch is in the same language
   const invalid = validateProfileName(target);
   if (invalid) return report(invalid, "error");
   if (!s.exists(target)) return report(MISSING_PROFILE_MESSAGE(target), "error");
-  if (!ctx.isIdle()) return report("Wait for the current turn to finish before switching profiles.", "warning");
+  if (!ctx.isIdle()) return report(t("waitTurn", {}, language), "warning");
   try {
     assertProfileReadable(s, target); // atomic: nothing is created if the target is corrupt
     // Never drop a live login that no profile holds yet (same rule as the launcher).
     ensureDefaultProfile({ store: s, liveAuthPath, env: process.env });
     const result = switchProfile({ store: s, liveAuthPath, env: process.env, to: target });
-    if (result.status === "noop") return report(`Already on profile "${target}".`);
+    if (result.status === "noop") return report(t("alreadyOn", { name: target }, language));
     await ctx.modelRegistry.refresh();
-    report(`Switched to profile "${target}". Claude Code dir: ${displayDir(s, target)}`);
+    report(`${t("switched", { name: target, dir: displayDir(s, target) }, language)}${shared ? `. ${t("sharedSwitch", {}, language)}` : ""}`);
     await refreshStatus();
   } catch (error) {
     report((error as Error).message, "error");
@@ -86,7 +97,7 @@ export function createFlow(s: ProfileStore, name: string): Feedback {
   try {
     s.create(name);
     return {
-      message: `Created profile "${name}". Switch with /gentle:accounts ${name}, then /login for Codex or Anthropic and /gentle:accounts login claude for Claude.`,
+      message: t("created", { name, cmd: commandName() }),
       type: "info",
     };
   } catch (error) {
@@ -97,14 +108,14 @@ export function createFlow(s: ProfileStore, name: string): Feedback {
 /** `delete <name>`: refusals, confirmation and removal, shared by the command and the menu. */
 export async function deleteFlow(ctx: ExtensionCommandContext, s: ProfileStore, name: string): Promise<Feedback> {
   if (!s.exists(name)) return { message: MISSING_PROFILE_MESSAGE(name), type: "error" };
-  if (s.current() === name) return { message: `Cannot delete the active profile "${name}". Switch to another profile first.`, type: "error" };
+  if (s.current() === name) return { message: t("deleteActive", { name }), type: "error" };
   if (s.startup() === name) return { message: SESSION_PROFILE_DELETE_MESSAGE(name), type: "error" };
-  if (!ctx.hasUI) return { message: "Deleting needs a confirmation dialog; run it from the TUI.", type: "error" };
-  const ok = await ctx.ui.confirm("Delete profile", `Delete profile "${name}" and its Claude login and credentials? This cannot be undone.`);
-  if (!ok) return { message: "Delete cancelled.", type: "info" };
+  if (!ctx.hasUI) return { message: t("deleteNeedsUi"), type: "error" };
+  const ok = await ctx.ui.confirm(t("deleteTitle"), t("deleteConfirm", { name }));
+  if (!ok) return { message: t("deleteCancelled"), type: "info" };
   try {
     s.delete(name);
-    return { message: `Deleted profile "${name}".`, type: "info" };
+    return { message: t("deleted", { name }), type: "info" };
   } catch (error) {
     return { message: (error as Error).message, type: "error" };
   }
@@ -133,6 +144,11 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
 
   const statusBar = createStatusBar({ store, showEmail, runClaudeStatus: deps.runClaudeStatus, startTimer, stopTimer });
   const updateStatus = statusBar.update;
+  /** The flows both menus share: the command's own, the switch knowing whether it moves the profile every session shares. */
+  const menuFlows = (): MenuFlows => ({
+    ...COMMAND_FLOWS,
+    switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st), shared: !context().session }),
+  });
 
   pi.on("session_start", async (event, ctx) => {
     const { store: s, session } = context();
@@ -155,7 +171,8 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
       // Only the process start applies it: /new, /resume, /fork and /reload keep a profile the user switched to by hand.
       const reason = (event as { reason?: string } | undefined)?.reason;
       // A session home (S30) never applies it: the launcher already chose the profile of that session.
-      if (!session && !process.env[LAUNCH_PROFILE_ENV] && (reason === undefined || reason === "startup")) {
+      // A gentle-pi subagent is a fresh process too, but it must keep the profile its parent switched to: it inherited that env.
+      if (!session && !process.env[LAUNCH_PROFILE_ENV] && !process.env[SUBAGENT_ENV] && (reason === undefined || reason === "startup")) {
         // The env of the last used profile is already applied; a switch replaces it (set or delete).
         const started = applyStartupProfile({ store: s, liveAuthPath: liveAuthPath(), env: process.env });
         if (started.status === "switched") ctx.ui.notify(`Started on profile "${started.to}" (session profile).`, "info");
@@ -188,7 +205,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
     statusBar.stop();
   });
 
-  pi.registerCommand("gentle:accounts", {
+  const accountsCommand = {
     description: "gentle-accounts: switch between account profiles (claude-bridge, openai-codex, anthropic)",
     getArgumentCompletions: (prefix) => {
       const names = [...SUBCOMMANDS, ...store().list()].filter((n) => n.startsWith(prefix));
@@ -263,15 +280,16 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
         if (menuAvailable(ctx)) {
           return runAccountsMenu(ctx, {
             context,
-            flows: {
-              ...COMMAND_FLOWS,
-              switchTo: (c, st, live, target, report) => switchFlow({ ctx: c, store: st, liveAuthPath: live, target, report, refreshStatus: () => updateStatus(c, st) }),
-            } satisfies MenuFlows,
+            flows: menuFlows(),
             refreshStatus: (c, st) => updateStatus(c, st),
             activeClaude: (st) => statusBar.cachedAccount(st),
             openUsageAll: (c) => usageAll(c, s),
           });
         }
+      }
+
+      if ((!sub || sub === "menu") && rpcMenuAvailable(ctx)) {
+        return runRpcMenu(ctx, { context, flows: menuFlows(), refreshStatus: (c, st) => updateStatus(c, st) });
       }
 
       let target = sub;
@@ -284,9 +302,12 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
         if (!picked) return;
         target = picked.replace(/ \(active\)$/, "");
       }
-      await switchFlow({ ctx, store: s, liveAuthPath: liveAuthPath(), target, report: (m, t) => notify(ctx, m, t), refreshStatus: () => updateStatus(ctx, s) });
+      await switchFlow({ ctx, store: s, liveAuthPath: liveAuthPath(), target, report: (m, t) => notify(ctx, m, t), refreshStatus: () => updateStatus(ctx, s), shared: !context().session });
     },
-  });
+  } satisfies Parameters<ExtensionAPI["registerCommand"]>[1];
+  // The desktop app (RPC) blocks extension commands that carry the `gentle:` prefix and that Gentle Shell does not declare, so the same command also lives under a plain name.
+  pi.registerCommand("gentle:accounts", accountsCommand);
+  pi.registerCommand(ACCOUNTS_ALIAS, accountsCommand);
 
   // Native usage first (it resolves when its overlay closes), then the account usage overlay.
   async function usageAll(ctx: ExtensionCommandContext, s: ProfileStore): Promise<void> {

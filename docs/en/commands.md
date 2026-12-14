@@ -18,10 +18,20 @@ Available inside Gentle Shell and pi. Pressing Tab after `/gentle:accounts ` com
 
 ### `/gentle:accounts`
 
-With no argument, opens the accounts menu (the same as `/gentle:accounts menu`) when the interactive TUI is available. In RPC, print or json mode it opens a picker titled `Switch profile` with every profile instead; the active one is labeled `(active)`. Choosing one switches to it, exactly like `/gentle:accounts <name>`; closing the picker does nothing.
+With no argument, opens the accounts menu (the same as `/gentle:accounts menu`) when the interactive TUI is available. In RPC mode (the Gentle Shell desktop app) it opens a dialog menu with `Switch profile`, `New profile`, `Rename profile`, `Delete profile`, `Set or clear the default profile`, `Show or hide the email`, `Adopt the detected login` (only when a login was detected, and never inside a launcher session), `Show the account usage` (only while the usage box is enabled) and `Show Claude login command`; the active profile is labeled `(active)` and cancelling a lower dialog (profile, name or confirmation) returns to the menu, and only cancelling the first picker closes it. In print or json mode it opens a picker titled `Switch profile` with every profile instead. Choosing one switches to it, exactly like `/gentle:accounts <name>`; closing the picker does nothing.
 
 - No profiles (picker): `No profiles. Create one with /gentle:accounts create <name>` (warning).
 - No interactive UI: shows the usage text (warning).
+
+### `/gentle-accounts`
+
+Alias of `/gentle:accounts`: the same command with the same subcommands, without the `gentle:` prefix. It exists because the Gentle Shell desktop app (gentle-shell-gpui) blocks, with a SOON label, the `gentle:` extension commands that Gentle Shell does not declare RPC-compatible. Use it from the desktop app; in a terminal both behave the same.
+
+#### Language in the desktop app
+
+Inside the Gentle Shell desktop app the menu dialogs and the messages of the switch, create, rename, delete, default-profile, email and adopt flows follow the app's interface language (**Configuration → Appearance → Language**, saved as `interfaceLanguage`): English or Spanish. The app does not pass its language to the extension, so it is read from the app's own `settings.json` (in `GENTLE_SHELL_GPUI_DATA_DIR`, or the platform's data folder). With no language saved, or if the file cannot be read, the texts are in English. The desktop app is recognized by two things together: the process runs as an RPC backend (`--mode rpc`) and carries the app's marker `GENTLE_SHELL_INTERACTIVE_HOST`. A terminal, the `gentle-accounts` launcher and a command an agent runs from its bash tool stay in English even though they inherit the marker, because none of them is an RPC backend. The account usage box keeps its English labels.
+
+The desktop menu does not have two actions of the terminal menu: logging in from this terminal or in a new tab, and using a profile for one chat only. Both restart the process or need a terminal, and in the desktop app the process belongs to the app; use `gentle-accounts <profile>` in a terminal for them. Texts that come from Claude Code, Pi or a failing file read are not translated.
 
 ### `/gentle:accounts menu`
 

@@ -81,11 +81,33 @@ test("registers /gentle:accounts and a session_start hook", () => {
   assert.ok(events.get("session_start"));
 });
 
-test("S19: registers exactly one command, gentle:accounts, and no profile command", () => {
+test("S19: registers gentle:accounts and its desktop alias gentle-accounts, and no profile command", () => {
   const { pi, commands } = fakePi();
   gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
-  assert.deepEqual([...commands.keys()], ["gentle:accounts"]);
+  assert.deepEqual([...commands.keys()], ["gentle:accounts", "gentle-accounts"]);
   assert.equal(commands.has("profile"), false);
+});
+
+test("the gentle-accounts alias runs the same command: same description, completions and switch", async () => {
+  const { pi, commands } = fakePi();
+  gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
+  const main = commands.get("gentle:accounts") as unknown as { description: string };
+  const alias = commands.get("gentle-accounts") as unknown as { description: string };
+  assert.equal(alias.description, main.description);
+  assert.equal(commands.get("gentle-accounts"), commands.get("gentle:accounts"));
+});
+
+test("the gentle-accounts alias switches profile like gentle:accounts", async () => {
+  const { store } = setup();
+  store.create("work");
+  store.create("personal");
+  store.setCurrent("work");
+  const { pi, commands } = fakePi();
+  gentleProfiles(pi, { runClaudeStatus: missingClaude, setInterval: () => ({ unref() {} }), clearInterval: () => {} });
+  const c = fakeCtx();
+  await commands.get("gentle-accounts")!.handler("personal", c.ctx);
+  assert.equal(store.current(), "personal");
+  assert.match(c.notes[0].message, /^Switched to profile "personal"/);
 });
 
 test("S19: /gentle:accounts help uses the new command name only", async () => {
@@ -302,7 +324,7 @@ test("S16: /gentle:accounts default -> work -> default sets then deletes CLAUDE_
   const c2 = fakeCtx();
   await profile.handler("default", c2.ctx);
   assert.equal("CLAUDE_CONFIG_DIR" in process.env, false);
-  assert.equal(c2.notes[0].message, 'Switched to profile "default". Claude Code dir: (unset: Claude Code default)');
+  assert.equal(c2.notes[0].message, 'Switched to profile "default". Claude Code dir: (unset: Claude Code default). This changes the account of every other open session; start sessions with the gentle-accounts launcher to keep them apart.');
   const c3 = fakeCtx();
   await profile.handler("current", c3.ctx);
   assert.equal(c3.notes[0].message, "Active profile: default (CLAUDE_CONFIG_DIR=(unset: Claude Code default))");
@@ -529,6 +551,26 @@ test("S27: the session profile is applied only when the process starts, not on n
   await events.get("session_start")!({ type: "session_start", reason: "startup" }, c.ctx);
   assert.equal(store.current(), "work");
   assert.deepEqual(quiet(c.notes), [{ message: 'Started on profile "work" (session profile).', type: "info" }]);
+});
+
+test("S27: a gentle-pi subagent never applies the session profile: it keeps the profile its parent switched to", async () => {
+  const { store, events, liveAuthPath } = setup();
+  store.create("work");
+  store.create("personal");
+  store.setCurrent("personal"); // the parent switched by hand
+  store.setStartup("work");
+  writeFileSync(liveAuthPath, JSON.stringify({ anthropic: { type: "api_key", key: "p" } }));
+  writeFileSync(store.authPath("work"), JSON.stringify({ anthropic: { type: "api_key", key: "w" } }));
+  process.env.GENTLE_PI_AGENTS_CHILD = "1";
+  try {
+    const c = fakeCtx();
+    await events.get("session_start")!({ type: "session_start", reason: "startup" }, c.ctx);
+    assert.equal(store.current(), "personal");
+    assert.deepEqual(quiet(c.notes), []);
+    assert.deepEqual(readAuthFile(liveAuthPath), { anthropic: { type: "api_key", key: "p" } });
+  } finally {
+    delete process.env.GENTLE_PI_AGENTS_CHILD;
+  }
 });
 
 test("S27: session_start with the session profile already active changes nothing", async () => {
@@ -874,14 +916,19 @@ test("S31: without the TUI the menu falls back to the select picker (or usage wi
   store.create("work");
   store.create("personal");
   store.setCurrent("work");
-  for (const mode of ["rpc", undefined]) {
-    const c = menuCtx(mode, true, "personal");
-    await profile.handler("menu", c.ctx);
-    assert.equal(c.opened(), 0);
-    assert.equal(c.selects(), 1);
-    assert.equal(store.current(), "personal");
-    store.setCurrent("work");
-  }
+  const picker = menuCtx(undefined, true, "personal");
+  await profile.handler("menu", picker.ctx);
+  assert.equal(picker.opened(), 0);
+  assert.equal(picker.selects(), 1);
+  assert.equal(store.current(), "personal");
+  store.setCurrent("work");
+  // RPC (the desktop app) opens the dialog menu instead. "personal" is a profile, not one of its actions: the menu
+  // closes on it and switches nothing, which also shows the old picker is not what ran.
+  const rpc = menuCtx("rpc", true, "personal");
+  await profile.handler("menu", rpc.ctx);
+  assert.equal(rpc.opened(), 0);
+  assert.equal(rpc.selects(), 1);
+  assert.equal(store.current(), "work");
   const noUi = menuCtx("tui", false);
   await profile.handler("", noUi.ctx);
   assert.equal(noUi.opened(), 0);

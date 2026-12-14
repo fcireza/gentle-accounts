@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
@@ -40,19 +41,16 @@ export function isAlreadyExistsError(error: unknown): boolean {
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
-export const INVALID_NAME_MESSAGE = (name: string): string =>
-  `Invalid profile name "${name}": use lowercase letters, digits, "-" or "_" (max 32 chars).`;
+export const INVALID_NAME_MESSAGE = (name: string): string => t("invalidName", { name });
 
-export const MISSING_PROFILE_MESSAGE = (name: string): string => `Profile "${name}" does not exist.`;
+export const MISSING_PROFILE_MESSAGE = (name: string): string => t("missingProfile", { name });
 
-export const SESSION_PROFILE_DELETE_MESSAGE = (name: string): string =>
-  `Cannot delete the session profile "${name}". Set another one or clear it with "session last" first.`;
+export const SESSION_PROFILE_DELETE_MESSAGE = (name: string): string => t("sessionProfileDelete", { name });
 
 /** Subcommands of `/gentle:accounts` and the CLI: a profile with one of these names could never be switched to by name. */
 export const RESERVED_NAMES: readonly string[] = ["menu", "list", "current", "create", "delete", "login", "rename", "session", "startup", "email", "usage", "help"];
 
-export const RESERVED_NAME_MESSAGE = (name: string): string =>
-  `"${name}" is a reserved word (it is a subcommand). Pick another profile name.`;
+export const RESERVED_NAME_MESSAGE = (name: string): string => t("reservedName", { name });
 
 /** Name rules for a new profile: the S7 rules plus the reserved subcommand words. Existing profiles are not affected. */
 export function validateNewProfileName(name: string): string | null {
@@ -212,7 +210,7 @@ export class ProfileStore {
   /** Every refusal of `rename`, without touching anything: callers run it before checking who else uses the profile. */
   assertCanRename(from: string, to: string): void {
     this.assertExists(from);
-    if (from === to) throw new Error("The new name is the same as the current one.");
+    if (from === to) throw new Error(t("sameName"));
     const invalid = validateNewProfileName(to);
     if (invalid) throw new Error(invalid);
     // A leftover folder without auth.json is not a profile, but the move would still collide with it.
@@ -281,7 +279,7 @@ export class ProfileStore {
 }
 
 function alreadyExists(name: string): Error {
-  return Object.assign(new Error(`Profile "${name}" already exists.`), { code: "EEXIST" });
+  return Object.assign(new Error(t("profileExists", { name })), { code: "EEXIST" });
 }
 
 /**
@@ -293,18 +291,16 @@ export function runStartupCommand(store: ProfileStore, arg: string): { ok: boole
     const startup = store.startup();
     return {
       ok: true,
-      message: startup
-        ? `Session profile: ${startup}`
-        : `Session profile: none (new sessions start on the last used profile: ${store.current() ?? "none"})`,
+      message: startup ? t("startupShown", { name: startup }) : t("startupNone", { current: store.current() ?? "none" }),
     };
   }
   if (arg === "last") {
     store.clearStartup();
-    return { ok: true, message: "Session profile cleared. New sessions start on the last used profile." };
+    return { ok: true, message: t("startupCleared") };
   }
   const invalid = validateProfileName(arg);
   if (invalid) return { ok: false, message: invalid };
   if (!store.exists(arg)) return { ok: false, message: MISSING_PROFILE_MESSAGE(arg) };
   store.setStartup(arg);
-  return { ok: true, message: `Session profile set to "${arg}". New sessions start on it.` };
+  return { ok: true, message: t("startupSet", { name: arg }) };
 }

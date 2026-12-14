@@ -1,14 +1,12 @@
+import { interfaceLanguage, t, type Language } from "./i18n.ts";
 import { applyClaudeConfigEnv } from "./auth-sync.ts";
 import { liveSessionHomesOn, sweepSessionHomes } from "./session-home.ts";
 import type { ProfileStore } from "./store.ts";
 
-export const RENAMED_MESSAGE = (from: string, to: string): string => `Renamed profile "${from}" to "${to}".`;
+/** The messages take the language so one rename builds all its texts in the same one. */
+export const RENAMED_MESSAGE = (from: string, to: string, language?: Language): string => t("renamed", { from, to }, language);
 
-/** Added when the renamed profile was the current one: other open sessions still hold the old Claude dir path. */
-export const RENAMED_CURRENT_NOTE = " Other open sessions that use it keep the old path until they switch or restart.";
-
-export const IN_USE_MESSAGE = (name: string): string =>
-  `Cannot rename profile "${name}": a session started with gentle-accounts is using it. Close it first.`;
+export const IN_USE_MESSAGE = (name: string, language?: Language): string => t("renameInUse", { name }, language);
 
 export interface RenameOptions {
   /** Environment of this process: CLAUDE_CONFIG_DIR follows the folder when it pointed at the renamed profile. */
@@ -25,6 +23,7 @@ export interface RenameOptions {
  * old name), then the move. Never throws: the result carries the exact user-facing message.
  */
 export function renameProfile(store: ProfileStore, from: string, to: string, options: RenameOptions = {}): { ok: boolean; message: string } {
+  const language = interfaceLanguage();
   try {
     store.assertCanRename(from, to);
     try {
@@ -32,7 +31,7 @@ export function renameProfile(store: ProfileStore, from: string, to: string, opt
     } catch {
       // Sweeping is housekeeping: a failure must not stop a rename that nothing else holds.
     }
-    if (liveSessionHomesOn(from, store.agentDir, options.baseDir, options.isAlive).length > 0) return { ok: false, message: IN_USE_MESSAGE(from) };
+    if (liveSessionHomesOn(from, store.agentDir, options.baseDir, options.isAlive).length > 0) return { ok: false, message: IN_USE_MESSAGE(from, language) };
 
     const wasCurrent = store.current() === from;
     const oldEnv = store.claudeConfigEnv(from);
@@ -41,7 +40,7 @@ export function renameProfile(store: ProfileStore, from: string, to: string, opt
     if (options.env && oldEnv !== undefined && options.env.CLAUDE_CONFIG_DIR === oldEnv) {
       applyClaudeConfigEnv(options.env, store.claudeConfigEnv(to));
     }
-    return { ok: true, message: `${RENAMED_MESSAGE(from, to)}${wasCurrent ? RENAMED_CURRENT_NOTE : ""}` };
+    return { ok: true, message: `${RENAMED_MESSAGE(from, to, language)}${wasCurrent ? t("renamedCurrentNote", {}, language) : ""}` };
   } catch (error) {
     return { ok: false, message: (error as Error).message };
   }

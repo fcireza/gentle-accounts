@@ -73,10 +73,10 @@ test("login SVG contains both real login command lines", () => {
   assert.ok(svg.includes(esc(win)), "windows command missing");
 });
 
-test("switch SVG messages come from src/index.ts", () => {
-  const src = readFileSync(join(root, "src", "index.ts"), "utf8");
+test("switch SVG messages come from src/index.ts and the message catalog src/i18n.ts", () => {
+  const src = readFileSync(join(root, "src", "index.ts"), "utf8") + readFileSync(join(root, "src", "i18n.ts"), "utf8");
   assert.ok(SWITCH_SOURCE_FRAGMENTS.length > 0);
-  for (const f of SWITCH_SOURCE_FRAGMENTS) assert.ok(src.includes(f), `src/index.ts lacks ${JSON.stringify(f)}`);
+  for (const f of SWITCH_SOURCE_FRAGMENTS) assert.ok(src.includes(f), `src/index.ts and src/i18n.ts lack ${JSON.stringify(f)}`);
 });
 
 test("the social preview is 1280x640, shows only the mark and carries no text or email", () => {
