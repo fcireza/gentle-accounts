@@ -531,6 +531,26 @@ test("S27: the session profile is applied only when the process starts, not on n
   assert.deepEqual(quiet(c.notes), [{ message: 'Started on profile "work" (session profile).', type: "info" }]);
 });
 
+test("S27: a gentle-pi subagent never applies the session profile: it keeps the profile its parent switched to", async () => {
+  const { store, events, liveAuthPath } = setup();
+  store.create("work");
+  store.create("personal");
+  store.setCurrent("personal"); // the parent switched by hand
+  store.setStartup("work");
+  writeFileSync(liveAuthPath, JSON.stringify({ anthropic: { type: "api_key", key: "p" } }));
+  writeFileSync(store.authPath("work"), JSON.stringify({ anthropic: { type: "api_key", key: "w" } }));
+  process.env.GENTLE_PI_AGENTS_CHILD = "1";
+  try {
+    const c = fakeCtx();
+    await events.get("session_start")!({ type: "session_start", reason: "startup" }, c.ctx);
+    assert.equal(store.current(), "personal");
+    assert.deepEqual(quiet(c.notes), []);
+    assert.deepEqual(readAuthFile(liveAuthPath), { anthropic: { type: "api_key", key: "p" } });
+  } finally {
+    delete process.env.GENTLE_PI_AGENTS_CHILD;
+  }
+});
+
 test("S27: session_start with the session profile already active changes nothing", async () => {
   const { store, events, liveAuthPath } = setup();
   store.create("work");

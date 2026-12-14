@@ -14,6 +14,9 @@ import { captureUsage } from "./usage.ts";
 import { NATIVE_USAGE_UNAVAILABLE_MESSAGE, openNativeUsage } from "./usage-chain.ts";
 import { buildUsageModel, renderUsageBox } from "./usage-view.ts";
 
+/** Set by gentle-pi in the environment of every subagent process it starts. */
+const SUBAGENT_ENV = "GENTLE_PI_AGENTS_CHILD";
+
 const USAGE = [
   "/gentle:accounts                 open the accounts menu (picker without the TUI)",
   "/gentle:accounts menu            open the accounts menu",
@@ -159,7 +162,8 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
       // Only the process start applies it: /new, /resume, /fork and /reload keep a profile the user switched to by hand.
       const reason = (event as { reason?: string } | undefined)?.reason;
       // A session home (S30) never applies it: the launcher already chose the profile of that session.
-      if (!session && !process.env[LAUNCH_PROFILE_ENV] && (reason === undefined || reason === "startup")) {
+      // A gentle-pi subagent is a fresh process too, but it must keep the profile its parent switched to: it inherited that env.
+      if (!session && !process.env[LAUNCH_PROFILE_ENV] && !process.env[SUBAGENT_ENV] && (reason === undefined || reason === "startup")) {
         // The env of the last used profile is already applied; a switch replaces it (set or delete).
         const started = applyStartupProfile({ store: s, liveAuthPath: liveAuthPath(), env: process.env });
         if (started.status === "switched") ctx.ui.notify(`Started on profile "${started.to}" (session profile).`, "info");
