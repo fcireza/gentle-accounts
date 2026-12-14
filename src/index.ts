@@ -4,6 +4,7 @@ import { createStatusBar, type TimerHandle } from "./status-bar.ts";
 import { ProfileStore, MISSING_PROFILE_MESSAGE, SESSION_PROFILE_DELETE_MESSAGE, runStartupCommand, validateProfileName } from "./store.ts";
 import { LAUNCH_PROFILE_ENV, applyCurrentProfileEnv, applyStartupProfile, assertProfileReadable, ensureDefaultProfile, switchProfile } from "./auth-sync.ts";
 import { migrateToLinkedAuth } from "./auth-migrate.ts";
+import { MESSAGES, commandName, t } from "./i18n.ts";
 import { rpcMenuAvailable, runRpcMenu } from "./menu/rpc.ts";
 import { menuAvailable, runAccountsMenu, showUsageBox, type MenuFlows, type Report } from "./menu/run.ts";
 import type { Feedback } from "./menu/view.ts";
@@ -67,7 +68,7 @@ export interface SwitchFlowOptions {
   shared?: boolean;
 }
 
-export const SHARED_SWITCH_NOTICE = "This changes the account of every other open session; start sessions with the gentle-accounts launcher to keep them apart.";
+export const SHARED_SWITCH_NOTICE = MESSAGES.sharedSwitch.en;
 
 /**
  * The one safe switch of `/gentle:accounts <name>` and the menu: name and existence checks, the idle rule,
@@ -77,15 +78,15 @@ export async function switchFlow({ ctx, store: s, liveAuthPath, target, report, 
   const invalid = validateProfileName(target);
   if (invalid) return report(invalid, "error");
   if (!s.exists(target)) return report(MISSING_PROFILE_MESSAGE(target), "error");
-  if (!ctx.isIdle()) return report("Wait for the current turn to finish before switching profiles.", "warning");
+  if (!ctx.isIdle()) return report(t("waitTurn"), "warning");
   try {
     assertProfileReadable(s, target); // atomic: nothing is created if the target is corrupt
     // Never drop a live login that no profile holds yet (same rule as the launcher).
     ensureDefaultProfile({ store: s, liveAuthPath, env: process.env });
     const result = switchProfile({ store: s, liveAuthPath, env: process.env, to: target });
-    if (result.status === "noop") return report(`Already on profile "${target}".`);
+    if (result.status === "noop") return report(t("alreadyOn", { name: target }));
     await ctx.modelRegistry.refresh();
-    report(`Switched to profile "${target}". Claude Code dir: ${displayDir(s, target)}${shared ? `. ${SHARED_SWITCH_NOTICE}` : ""}`);
+    report(`${t("switched", { name: target, dir: displayDir(s, target) })}${shared ? `. ${t("sharedSwitch")}` : ""}`);
     await refreshStatus();
   } catch (error) {
     report((error as Error).message, "error");
@@ -97,7 +98,7 @@ export function createFlow(s: ProfileStore, name: string): Feedback {
   try {
     s.create(name);
     return {
-      message: `Created profile "${name}". Switch with /gentle:accounts ${name}, then /login for Codex or Anthropic and /gentle:accounts login claude for Claude.`,
+      message: t("created", { name, cmd: commandName() }),
       type: "info",
     };
   } catch (error) {
@@ -108,14 +109,14 @@ export function createFlow(s: ProfileStore, name: string): Feedback {
 /** `delete <name>`: refusals, confirmation and removal, shared by the command and the menu. */
 export async function deleteFlow(ctx: ExtensionCommandContext, s: ProfileStore, name: string): Promise<Feedback> {
   if (!s.exists(name)) return { message: MISSING_PROFILE_MESSAGE(name), type: "error" };
-  if (s.current() === name) return { message: `Cannot delete the active profile "${name}". Switch to another profile first.`, type: "error" };
+  if (s.current() === name) return { message: t("deleteActive", { name }), type: "error" };
   if (s.startup() === name) return { message: SESSION_PROFILE_DELETE_MESSAGE(name), type: "error" };
-  if (!ctx.hasUI) return { message: "Deleting needs a confirmation dialog; run it from the TUI.", type: "error" };
-  const ok = await ctx.ui.confirm("Delete profile", `Delete profile "${name}" and its Claude login and credentials? This cannot be undone.`);
-  if (!ok) return { message: "Delete cancelled.", type: "info" };
+  if (!ctx.hasUI) return { message: t("deleteNeedsUi"), type: "error" };
+  const ok = await ctx.ui.confirm(t("deleteTitle"), t("deleteConfirm", { name }));
+  if (!ok) return { message: t("deleteCancelled"), type: "info" };
   try {
     s.delete(name);
-    return { message: `Deleted profile "${name}".`, type: "info" };
+    return { message: t("deleted", { name }), type: "info" };
   } catch (error) {
     return { message: (error as Error).message, type: "error" };
   }

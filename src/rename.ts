@@ -1,14 +1,14 @@
+import { MESSAGES, t } from "./i18n.ts";
 import { applyClaudeConfigEnv } from "./auth-sync.ts";
 import { liveSessionHomesOn, sweepSessionHomes } from "./session-home.ts";
 import type { ProfileStore } from "./store.ts";
 
-export const RENAMED_MESSAGE = (from: string, to: string): string => `Renamed profile "${from}" to "${to}".`;
+export const RENAMED_MESSAGE = (from: string, to: string): string => t("renamed", { from, to });
 
 /** Added when the renamed profile was the current one: other open sessions still hold the old Claude dir path. */
-export const RENAMED_CURRENT_NOTE = " Other open sessions that use it keep the old path until they switch or restart.";
+export const RENAMED_CURRENT_NOTE = MESSAGES.renamedCurrentNote.en;
 
-export const IN_USE_MESSAGE = (name: string): string =>
-  `Cannot rename profile "${name}": a session started with gentle-accounts is using it. Close it first.`;
+export const IN_USE_MESSAGE = (name: string): string => t("renameInUse", { name });
 
 export interface RenameOptions {
   /** Environment of this process: CLAUDE_CONFIG_DIR follows the folder when it pointed at the renamed profile. */
@@ -41,7 +41,7 @@ export function renameProfile(store: ProfileStore, from: string, to: string, opt
     if (options.env && oldEnv !== undefined && options.env.CLAUDE_CONFIG_DIR === oldEnv) {
       applyClaudeConfigEnv(options.env, store.claudeConfigEnv(to));
     }
-    return { ok: true, message: `${RENAMED_MESSAGE(from, to)}${wasCurrent ? RENAMED_CURRENT_NOTE : ""}` };
+    return { ok: true, message: `${RENAMED_MESSAGE(from, to)}${wasCurrent ? t("renamedCurrentNote") : ""}` };
   } catch (error) {
     return { ok: false, message: (error as Error).message };
   }

@@ -27,6 +27,10 @@ Sin argumentos, abre el menú de cuentas (igual que `/gentle:accounts menu`) cua
 
 Alias de `/gentle:accounts`: el mismo comando con los mismos subcomandos, sin el prefijo `gentle:`. Existe porque la app de escritorio Gentle Shell (gentle-shell-gpui) bloquea con la etiqueta SOON los comandos `gentle:` de extensiones que Gentle Shell no declara compatibles con RPC. Úselo desde la app de escritorio; en la terminal ambos funcionan igual.
 
+#### Idioma en la app de escritorio
+
+Dentro de la app de escritorio Gentle Shell, los diálogos del menú y los mensajes de los flujos de cambiar, crear, renombrar y eliminar siguen el idioma de la interfaz de la app (**Configuration → Appearance → Language**, guardado como `interfaceLanguage`): inglés o español. La app no le pasa su idioma a la extensión, así que se lee del `settings.json` propio de la app (en `GENTLE_SHELL_GPUI_DATA_DIR`, o en la carpeta de datos de la plataforma). Sin idioma guardado, o si el archivo no se puede leer, los textos están en inglés. En una terminal y en el launcher `gentle-accounts` los mensajes siguen en inglés. Los textos que vienen de Claude Code, de Pi o de un error al leer un archivo no se traducen.
+
 ### `/gentle:accounts menu`
 
 Abre el menú de cuentas, un panel superpuesto al estilo del panel `/gentle:profiles` de Gentle Shell. Es un panel de cerca del 60% de la columna del chat, centrado en ella: cuando Gentle Shell muestra su barra lateral el panel queda a su lado y no en toda la terminal, con el título `Gentle Accounts` centrado en el borde superior y las pistas de teclas abajo; en terminales angostas pasa a un diseño compacto. Sin la TUI interactiva usa el selector `Switch profile`.

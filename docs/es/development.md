@@ -20,7 +20,7 @@ Qué encontrará aquí: la estructura del repositorio, cómo probar y ejecutar l
 
 ```sh
 pnpm install
-pnpm test        # node:test through tsx, runs the real launcher too
+pnpm test        # node:test through tsx, runs the real launcher too (forgets GENTLE_SHELL_INTERACTIVE_HOST first, so the English texts never depend on the desktop app language)
 pnpm typecheck
 ```
 
