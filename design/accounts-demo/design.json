@@ -1,0 +1,27 @@
+{
+  "title": "Cuentas · demo con el tema Aurora",
+  "brief": "Flujo de cuentas de Gentle Shell Desktop aplicado con el sistema de diseño real de la app (tema Aurora: bg, text y accent y el degradado del cielo), tres direcciones",
+  "artboards": [
+    {
+      "file": "01-accounts-hub.html",
+      "title": "Concentrador de cuentas",
+      "tradeoff": "Todo el flujo en una pantalla de Configuración; lo más completo y lo más caro de construir en la app",
+      "width": 1440,
+      "height": 1060
+    },
+    {
+      "file": "02-quick-switcher.html",
+      "title": "Selector rápido en la barra de título",
+      "tradeoff": "Cambio frecuente en un clic con el uso a la vista; el alta y la administración quedan en un paso aparte",
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "file": "03-per-tab-accounts.html",
+      "title": "Cuentas por pestaña y proyecto",
+      "tradeoff": "Cambia el modelo (la cuenta es de la pestaña) y resuelve los subagentes y el cruce entre sesiones, pero exige un hogar privado por pestaña en la app",
+      "width": 1440,
+      "height": 960
+    }
+  ]
+}
