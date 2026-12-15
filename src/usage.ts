@@ -193,11 +193,11 @@ function bar(percent: number): string {
 
 /**
  * The level as a round colored emoji, because a modal row has one color and the colored emoji are the only color a row
- * can carry: blue, orange from 70% and red from 90%. Tested in the desktop app, only the old emoji are drawn in color
- * (🔵 🍊 🔴); the newer colored circles and squares (🟠 🟢 🟧) come out as gray glyphs, and ANSI codes and markdown as
- * plain text. There is no old green circle, so the normal level is blue.
+ * can carry: green, orange from 70% and red from 90%. Tested in the desktop app, only the old emoji are drawn in color
+ * (🔴 🍊 🔵); the newer colored circles and squares (🟢 🟠 🟧) come out as gray glyphs, and ANSI codes and markdown as
+ * plain text. There is no old green circle, so the green is a round fruit, 🍏.
  */
-const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🍊" : "🔵");
+const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🍊" : "🍏");
 
 const SEPARATOR = "  │  ";
 
