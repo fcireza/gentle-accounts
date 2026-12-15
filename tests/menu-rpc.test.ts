@@ -183,8 +183,8 @@ test("the usage modal shows, per provider an account has seen, its name, age, an
   // Names on the left, usage against the right edge.
   assert.deepEqual(r.asked.options[1].slice(0, -1).map(columns), [
     ["extra", "no usage seen yet"],
-    ["work (active) · Anthropic · updated 2m ago", `5h ${L(6)} 62% · resets in 4h 41m`],
-    ["work (active) · Codex · updated 2m ago", `5h ${L(1)} 12% · resets in 1h 30m`],
+    ["work (active) · Anthropic · updated 2m ago", `💚 5h ${L(6)} 62% · resets in 4h 41m`],
+    ["work (active) · Codex · updated 2m ago", `💚 5h ${L(1)} 12% · resets in 1h 30m`],
   ]);
   assert.equal(r.asked.options[1].at(-1), "Back");
   assert.equal(r.asked.select[2], "Accounts (active: work)");
@@ -205,7 +205,7 @@ test("showRpcUsage opens the same modal for the command", async () => {
   const { ctx, asked, notes } = fakeCtx([undefined], []);
   await showRpcUsage(ctx, store, NOW);
   assert.equal(asked.select[0], "Account usage");
-  assert.deepEqual(asked.options[0].slice(0, -1).map(columns), [["work (active) · Anthropic · updated 2m ago", `5h ${L(6)} 62%`]]);
+  assert.deepEqual(asked.options[0].slice(0, -1).map(columns), [["work (active) · Anthropic · updated 2m ago", `💚 5h ${L(6)} 62%`]]);
   assert.equal(asked.options[0].at(-1), "Back");
   assert.deepEqual(notes, []);
 });
@@ -221,8 +221,8 @@ test("in the desktop app set to Spanish the list, the account modal and the usag
     assert.equal(r.asked.select[3], "Uso de las cuentas");
     assert.deepEqual(r.asked.options[3].slice(0, -1).map(columns), [
       ["extra", "todavía no se vio uso"],
-      ["work (activo) · Anthropic · actualizado hace 2 min", `5h ${L(6)} 62% · reinicia en 4 h 41 min`],
-      ["work (activo) · Codex · actualizado hace 2 min", `5h ${L(1)} 12% · reinicia en 1 h 30 min`],
+      ["work (activo) · Anthropic · actualizado hace 2 min", `💚 5h ${L(6)} 62% · reinicia en 4 h 41 min`],
+      ["work (activo) · Codex · actualizado hace 2 min", `💚 5h ${L(1)} 12% · reinicia en 1 h 30 min`],
     ]);
     assert.equal(r.asked.options[3].at(-1), "Volver");
   }));

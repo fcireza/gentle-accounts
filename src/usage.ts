@@ -191,26 +191,30 @@ function bar(percent: number): string {
   return "━".repeat(filled) + "─".repeat(BAR_CELLS - filled);
 }
 
-/** The level as text, because a modal row has one color: nothing below 70%, ⚠ from 70% and ⚠⚠ from 90%. */
-const levelMark = (percent: number): string => (percent >= 90 ? " ⚠⚠" : percent >= 70 ? " ⚠" : "");
+/**
+ * The level as a colored emoji, because a modal row has one color and the colored emoji are the only color a row can
+ * carry: green, orange from 70% and red from 90%. They are the old ones (Unicode 10 and before): the app's font draws
+ * the newer colored squares and circles (🟩 🟠) as gray glyphs, and ANSI codes and markdown as plain text.
+ */
+const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🧡" : "💚");
 
 const SEPARATOR = "  │  ";
 
 /**
  * One provider split in two for the usage modal: who it is and how old its numbers are on the left ("Anthropic Max ·
- * updated 2m ago"), and on the right every window with a line, the percent, the level mark and the reset.
+ * updated 2m ago"), and on the right every window with its level color, a line, the percent and the reset.
  */
 export function usageParts(snapshot: UsageSnapshot, now: number, language: Language): { name: string; detail: string } {
   const provider = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
   const windows = snapshot.windows.map((w) => {
     const percent = percentOf(w);
     const reset = resetText(w.resetAt, now, language);
-    return `${strip(w.label)} ${bar(percent)} ${percent}%${levelMark(percent)}${reset ? ` · ${reset}` : ""}`;
+    return `${levelIcon(percent)} ${strip(w.label)} ${bar(percent)} ${percent}%${reset ? ` · ${reset}` : ""}`;
   });
   return { name: `${provider} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`, detail: windows.join(SEPARATOR) };
 }
 
-/** The provider on one line: "Anthropic Max · updated 2m ago · 5h ━━━━━━──── 62% · resets in 4h 41m". */
+/** The provider on one line: "Anthropic Max · updated 2m ago · 💚 5h ━━━━━━──── 62% · resets in 4h 41m". */
 export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
   const { name, detail } = usageParts(snapshot, now, language);
   return detail ? `${name} · ${detail}` : name;
