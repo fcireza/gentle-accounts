@@ -1,12 +1,8 @@
-import { homedir } from "node:os";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { adoptLogin } from "../adopt.ts";
-import { detectLogins } from "../detect.ts";
-import { commandName, interfaceLanguage, t as translate, type MessageKey } from "../i18n.ts";
-import { claudeLoginCommand, loginHint } from "../login.ts";
-import { getShowEmail, getUsageBox, runEmailCommand, settingsPath } from "../settings.ts";
+import { interfaceLanguage, t as translate, type Language, type MessageKey } from "../i18n.ts";
+import { getUsageBox, settingsPath } from "../settings.ts";
 import { runStartupCommand, type ProfileStore } from "../store.ts";
-import { buildUsageModel, renderUsageBox } from "../usage-view.ts";
+import { readUsage, usageGlance, usageRows } from "../usage.ts";
 import type { AgentContext } from "../session-home.ts";
 import type { MenuFlows, Report } from "./run.ts";
 
@@ -19,112 +15,106 @@ export interface RpcMenuDeps {
   context: () => AgentContext;
   flows: MenuFlows;
   refreshStatus: (ctx: ExtensionCommandContext, store: ProfileStore) => Promise<void>;
-  /** Where the logins to adopt are looked for (default: the user's home); tests only. */
-  homeDir?: string;
+  /** The clock the usage ages and resets are measured from (default: now); tests only. */
+  now?: () => number;
 }
 
-type ActionId = "switch" | "new" | "rename" | "delete" | "default" | "email" | "adopt" | "usage" | "login";
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
+const translator = (language: () => Language): Translate => (key, vars = {}) => translate(key, vars, language());
 
-/** The actions by id: the label shown is translated, so the answer is matched by id and never by its text. */
-const ACTIONS: readonly { id: ActionId; label: MessageKey }[] = [
-  { id: "switch", label: "actionSwitch" },
-  { id: "new", label: "actionNew" },
-  { id: "rename", label: "actionRename" },
-  { id: "delete", label: "actionDelete" },
-  { id: "default", label: "actionDefault" },
-  { id: "email", label: "actionEmail" },
-  { id: "adopt", label: "actionAdopt" },
-  { id: "usage", label: "actionUsage" },
-  { id: "login", label: "actionLogin" },
-];
+/** The usage modal: one row per provider an account has seen (or one saying it has none), and Back. Any answer closes it. */
+async function usageModal(ctx: ExtensionCommandContext, store: ProfileStore, t: Translate, language: Language, now: number): Promise<void> {
+  const current = store.current();
+  const rows = store.list().flatMap((name) => {
+    const who = `${name}${name === current ? t("activeSuffix") : ""}`;
+    const snapshots = readUsage(store, name);
+    if (!snapshots.length) return [`${who} · ${t("usageNone")}`];
+    // The first row of a provider names the account; its windows follow under it.
+    return snapshots.flatMap((snapshot) => {
+      const [header, ...windows] = usageRows(snapshot, now, language);
+      return [`${who} · ${header}`, ...windows];
+    });
+  });
+  await ctx.ui.select(t("usageTitle"), [...rows, t("optBack")]);
+}
+
+/** `/gentle-accounts usage` in the desktop app: the same modal as the menu's, in the app's language. */
+export function showRpcUsage(ctx: ExtensionCommandContext, store: ProfileStore, now: number = Date.now()): Promise<void> {
+  const language = interfaceLanguage();
+  return usageModal(ctx, store, translator(() => language), language, now);
+}
 
 /**
- * What the terminal menu does that a window can do with `select`, `input` and `confirm` only. Not here: logging in
- * "in this terminal" or in a new tab, and "use a profile for this chat only" (it restarts the process in a private
- * session home, and in the desktop app the process belongs to the app).
+ * The desktop menu is three things, in `select`, `input` and `confirm` dialogs only (a window answers no others):
+ * the list of accounts (create one, see the usage), an account's modal (use it in this session, make it the default,
+ * delete it) and the usage modal. The rest of the terminal menu (rename, email, adopt, the login helpers) stays in the
+ * subcommands and the terminal: logging in "in this terminal" and "use a profile for this chat only" restart the
+ * process, and in the desktop app the process belongs to the app.
+ *
+ * Cancelling a modal goes back one step; an answer that is none of its rows closes the whole menu, so a host that
+ * answers something unexpected never loops.
  */
 export async function runRpcMenu(ctx: ExtensionCommandContext, deps: RpcMenuDeps): Promise<void> {
   const report: Report = (message, type = "info") => ctx.ui.notify(message, type);
-  // One lookup per round of the menu, so a dialog never mixes two languages if the app language changes meanwhile.
+  // One lookup per round of the menu, so a modal never mixes two languages if the app language changes meanwhile.
   let language = interfaceLanguage();
-  const t = (key: MessageKey, vars: Record<string, string | number> = {}) => translate(key, vars, language);
+  const t = translator(() => language);
 
-  /** Asks which profile; undefined when cancelled. The active one is marked, and the answer is mapped back by position. */
-  const pickProfile = async (title: string, store: ProfileStore): Promise<string | undefined> => {
-    const names = store.list();
+  /** Asks for a name and creates the account; nothing happens on an empty or cancelled answer. */
+  const createAccount = async (store: ProfileStore): Promise<void> => {
+    const name = (await ctx.ui.input(t("newProfileName"), "work"))?.trim();
+    if (!name) return;
+    const result = deps.flows.create(store, name);
+    report(result.message, result.type);
+  };
+
+  /** One account's modal. Back (or cancelling) returns to the list; an unknown answer closes the menu. */
+  const accountModal = async (name: string, { store, liveAuthPath, session }: AgentContext): Promise<"back" | "exit"> => {
     const current = store.current();
-    const labels = names.map((name) => (name === current ? `${name}${t("activeSuffix")}` : name));
-    const picked = await ctx.ui.select(title, labels);
-    const index = labels.indexOf(picked as string);
-    return index < 0 ? undefined : names[index];
+    const isDefault = store.startup() === name;
+    const actions: { id: "use" | "default" | "delete" | "back"; label: string }[] = [
+      // Without a launcher session a switch moves the account every open tab shares; say so before it happens.
+      ...(name === current ? [] : [{ id: "use" as const, label: t(session === null ? "useSessionShared" : "useSession") }]),
+      { id: "default", label: t(isDefault ? "clearDefault" : "setDefault") },
+      { id: "delete", label: t("deleteAccount") },
+      { id: "back", label: t("optBack") },
+    ];
+    const wait = name !== current && !ctx.isIdle() ? t("switchBusyNote") : "";
+    const title = `${t("accountTitle", { name })}${name === current ? t("activeTag") : ""}${isDefault ? t("defaultTag") : ""}${wait}`;
+    const picked = await ctx.ui.select(title, actions.map((a) => a.label));
+    if (picked === undefined) return "back";
+    const action = actions.find((a) => a.label === picked);
+    if (!action) return "exit";
+    if (action.id === "use") await deps.flows.switchTo(ctx, store, liveAuthPath, name, report);
+    else if (action.id === "default") {
+      const result = runStartupCommand(store, isDefault ? "last" : name);
+      report(result.message, result.ok ? "info" : "error");
+    } else if (action.id === "delete") {
+      const result = await deps.flows.remove(ctx, store, name);
+      report(result.message, result.type);
+    }
+    return "back";
   };
 
   for (;;) {
     language = interfaceLanguage();
-    const { store, liveAuthPath, sharedDir, session } = deps.context();
-    const path = settingsPath(sharedDir);
-    // Detection is for the global layout: a session home's auth.json is a private copy.
-    const detected = session === null ? detectLogins({ store, liveAuthPath, homeDir: deps.homeDir ?? homedir() }) : [];
-    const available = ACTIONS.filter((a) => (a.id !== "adopt" || detected.length > 0) && (a.id !== "usage" || getUsageBox(path)));
-    const labels = available.map((a) => t(a.label));
+    const agent = deps.context();
+    const { store, sharedDir } = agent;
+    const names = store.list();
     const current = store.current();
-    const picked = await ctx.ui.select(current ? t("menuTitleActive", { name: current }) : t("menuTitle"), labels);
-    // Cancelled, or an answer that is not one of the offered actions: leave instead of looping on it.
-    const action = available[labels.indexOf(picked as string)];
-    if (!action) return;
-
-    switch (action.id) {
-      case "new": {
-        const name = (await ctx.ui.input(t("newProfileName"), "work"))?.trim();
-        if (!name) break;
-        const result = deps.flows.create(store, name);
-        report(result.message, result.type);
-        break;
-      }
-      case "email": {
-        // Only the fixed messages: the email itself is never echoed.
-        const result = runEmailCommand(getShowEmail(path) ? "hide" : "show", path, commandName());
-        report(result.message, result.type);
-        if (result.changed) await deps.refreshStatus(ctx, store);
-        break;
-      }
-      case "adopt": {
-        const login = detected[0];
-        const suggestion = login.kind === "claude" ? "claude-home" : login.providers[0].replace(/^openai-/, "");
-        const name = (await ctx.ui.input(t("adoptName"), suggestion))?.trim();
-        if (!name) break;
-        const result = adoptLogin({ store, liveAuthPath, env: process.env, login, name });
-        report(result.message, result.ok ? "info" : "error");
-        if (result.ok) await deps.refreshStatus(ctx, store);
-        break;
-      }
-      case "usage":
-        // The box is the same text the terminal shows (its labels are not translated).
-        report(renderUsageBox(buildUsageModel(store, Date.now()), 80).join("\n"));
-        break;
-      default: {
-        // The rest act on one profile.
-        if (!store.list().length) {
-          report(t("noProfiles"), "warning");
-          break;
-        }
-        const name = await pickProfile(t(action.label), store);
-        if (!name) break;
-        if (action.id === "switch") await deps.flows.switchTo(ctx, store, liveAuthPath, name, report);
-        else if (action.id === "rename") {
-          const to = (await ctx.ui.input(t("renameTo", { name }), name))?.trim();
-          if (!to || to === name) break;
-          const result = deps.flows.rename(store, name, to);
-          report(result.message, result.type);
-          if (result.type === "info") await deps.refreshStatus(ctx, store);
-        } else if (action.id === "delete") {
-          const result = await deps.flows.remove(ctx, store, name);
-          report(result.message, result.type);
-        } else if (action.id === "default") {
-          const result = runStartupCommand(store, store.startup() === name ? "last" : name);
-          report(result.message, result.ok ? "info" : "error");
-        } else report(loginHint(name, claudeLoginCommand(store.claudeConfigEnv(name))));
-      }
-    }
+    const showUsage = getUsageBox(settingsPath(sharedDir));
+    // Each row says what the account has used, so the one closest to a limit is the one to avoid. The usage box
+    // setting turns it off, like everywhere else.
+    const rows = names.map((name) => {
+      const glance = showUsage ? usageGlance(readUsage(store, name)) : "";
+      return `${name}${name === current ? t("activeSuffix") : ""}${name === store.startup() ? t("defaultTag") : ""}${glance ? ` · ${glance}` : ""}`;
+    });
+    const options = [...rows, t("optCreate"), ...(showUsage ? [t("optUsage")] : [])];
+    const index = options.indexOf((await ctx.ui.select(current ? t("menuTitleActive", { name: current }) : t("menuTitle"), options)) as string);
+    if (index < 0) return; // cancelled, or not one of the rows
+    if (index < names.length) {
+      if ((await accountModal(names[index], agent)) === "exit") return;
+    } else if (index === names.length) await createAccount(store);
+    else await usageModal(ctx, store, t, language, (deps.now ?? Date.now)());
   }
 }

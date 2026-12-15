@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROVIDER_LABELS } from "./account.ts";
+import { t, type Language } from "./i18n.ts";
 import { getUsageBox } from "./settings.ts";
 import { writeFileAtomic, type ProfileStore } from "./store.ts";
 
@@ -152,4 +154,63 @@ export function captureUsage({ store, settingsFile, headers, servedProvider, now
   } catch {
     return false;
   }
+}
+
+/** The ids snapshots carry, by their short name; the Claude bridge saves its own id, not `claude`. */
+const GLANCE_NAMES: Record<string, string> = { ...PROVIDER_LABELS, "claude-bridge": "Claude" };
+
+const strip = (text: string): string => text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+
+const percentOf = (window: UsageWindow): number => Math.min(100, Math.max(0, Math.round(window.usedPercent)));
+
+const BAR_CELLS = 12;
+
+/** "4h 41m" until a reset, "4d 21h" past a day, with the units of the language. Mirrors `formatReset`'s rounding. */
+function resetText(resetAt: number | null, now: number, language: Language): string {
+  if (resetAt === null) return "";
+  const seconds = Math.floor((resetAt - now) / 1000);
+  if (seconds <= 0) return t("resetNow", {}, language);
+  const time =
+    seconds < HOUR ? t("durMinutes", { m: Math.max(1, Math.round(seconds / MINUTE)) }, language)
+    : seconds < DAY ? t("durHoursMinutes", { h: Math.floor(seconds / HOUR), m: Math.floor((seconds % HOUR) / MINUTE) }, language)
+    : t("durDaysHours", { d: Math.floor(seconds / DAY), h: Math.floor((seconds % DAY) / HOUR) }, language);
+  return t("resetIn", { time }, language);
+}
+
+function agoText(then: number, now: number, language: Language): string {
+  const seconds = Math.floor((now - then) / 1000);
+  if (seconds < MINUTE) return t("agoNow", {}, language);
+  if (seconds < HOUR) return t("agoMinutes", { n: Math.floor(seconds / MINUTE) }, language);
+  if (seconds < DAY) return t("agoHours", { n: Math.floor(seconds / HOUR) }, language);
+  return t("agoDays", { n: Math.floor(seconds / DAY) }, language);
+}
+
+/**
+ * The rows of one provider for the usage modal: its name, plan and age ("Anthropic Max · updated 2m ago"), then one
+ * row per window with a bar, the percent and when it resets ("▸ 5h ███████░░░░░ 62% · resets in 4h 41m").
+ */
+export function usageRows(snapshot: UsageSnapshot, now: number, language: Language): string[] {
+  const name = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
+  const header = `${name} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`;
+  const windows = snapshot.windows.map((w) => {
+    const percent = percentOf(w);
+    const filled = Math.round((percent / 100) * BAR_CELLS);
+    const reset = resetText(w.resetAt, now, language);
+    return `▸ ${strip(w.label)} ${"█".repeat(filled)}${"░".repeat(BAR_CELLS - filled)} ${percent}%${reset ? ` · ${reset}` : ""}`;
+  });
+  return [header, ...windows];
+}
+
+/**
+ * One line with what an account has used, for a menu row or the status: the most used window of each provider
+ * ("Anthropic 5h 62% · Codex 5h 12%"), so what is closest to a limit is what shows. Empty without a window.
+ */
+export function usageGlance(snapshots: readonly UsageSnapshot[]): string {
+  return snapshots
+    .flatMap((snapshot) => {
+      const top = snapshot.windows.reduce<UsageWindow | undefined>((best, w) => (!best || w.usedPercent > best.usedPercent ? w : best), undefined);
+      if (!top) return [];
+      return [`${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)} ${strip(top.label)} ${percentOf(top)}%`];
+    })
+    .join(" · ");
 }

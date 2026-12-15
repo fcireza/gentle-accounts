@@ -53,6 +53,8 @@ export interface StatusTextOptions {
   showEmail?: boolean;
   /** Colors the text with the theme's colors; plain text without it. */
   theme?: { fg(color: string, text: string): string };
+  /** What the account has used (`usageGlance`), shown after the profile; none when absent or empty. */
+  usage?: string;
 }
 
 export function statusText(profile: string, account: { email: string } | null, options: StatusTextOptions = {}): string {
@@ -60,7 +62,8 @@ export function statusText(profile: string, account: { email: string } | null, o
   const icon = account ? "👤" : "🔒";
   const base = `${icon} ${fg("muted", `${PLUGIN_LABEL}:`)} ${fg("accent", profile)}`;
   if (!account) return `${base} ${fg("muted", "·")} ${fg("warning", "not logged in")}`;
-  return options.showEmail === true ? `${base} ${fg("muted", "·")} ${fg("text", account.email)}` : base;
+  const withEmail = options.showEmail === true ? `${base} ${fg("muted", "·")} ${fg("text", account.email)}` : base;
+  return options.usage ? `${withEmail} ${fg("muted", "·")} ${fg("muted", options.usage)}` : withEmail;
 }
 
 /** Menu labels of the providers a profile covers (S31); unknown covered providers show their id. */
