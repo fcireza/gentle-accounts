@@ -76,6 +76,17 @@ First use:
 
 Every message and the rest of the launcher subcommands are in [Commands](https://github.com/fcireza/gentle-accounts/blob/main/docs/en/commands.md).
 
+## In the Gentle Shell desktop app
+
+The desktop app (gentle-shell-gpui) starts every tab as an RPC host, which cannot draw the terminal menu, so the same extension opens dialog modals there. The app blocks the `gentle:` commands that Gentle Shell does not declare RPC-compatible (it labels them `SOON`), so type the alias `/gentle-accounts`:
+
+- `/gentle-accounts` lists the accounts. Choose one to use it in this session, make it the default or delete it; `＋ Create account…` adds one.
+- `Show account usage` (or `/gentle-accounts usage`) opens a usage modal: for each account and provider, a bar, the percent used and when each window resets.
+- The texts follow the app's language, English or Spanish. Rename, email and the logins stay in the subcommands.
+- A tab loads the extension once, when it opens: after installing or updating, open a new agent tab.
+
+More in the Commands and How it works documents.
+
 ## Install
 
 Requirements: Node 22.18 or newer, pi 1.5.1 or newer (or Gentle Shell), the `claude` CLI and pi-claude-bridge for Claude profiles.

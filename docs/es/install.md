@@ -160,6 +160,10 @@ Verificación: abra Gentle Shell o pi y ejecute `/gentle:accounts list`. En una 
 
 En Windows el launcher inicia `gentle-shell` y `claude` a través de la shell, para que se resuelvan los shims `.cmd` del `PATH`.
 
+## La app de escritorio de Gentle Shell
+
+La app de escritorio carga el mismo paquete: instálelo como arriba en la carpeta del agente que usa la app (`~/.gentle-shell/agent` por defecto), o desde un clon local. La app inicia cada pestaña con su propio proceso, así que después de instalar o actualizar abra una pestaña de agente nueva. En la app use el alias `/gentle-accounts`, porque `/gentle:accounts` está bloqueado allí (vea [Solución de problemas](troubleshooting.md)).
+
 ## Actualizar
 
 Reinstalar descarga la última versión de `main`: ejecute de nuevo el mismo comando de instalación. Una instalación desde git sigue `main`; una desde npm recibe la última versión publicada, así que ejecute de nuevo `pi install npm:gentle-accounts` (o `pi update --extensions`) para pasar a una versión más nueva. pi también documenta `pi update --extensions` para sincronizar los paquetes instalados.

@@ -12,6 +12,8 @@ export interface StatusBarOptions {
   /** The store of the current context, read on every timer tick (a session home can change it). */
   store: () => ProfileStore;
   showEmail: () => boolean;
+  /** What to show after the profile (the usage glance); undefined for nothing. Read on every refresh. */
+  usage?: (store: ProfileStore, profile: string) => string | undefined;
   runClaudeStatus?: ClaudeStatusRunner;
   startTimer: (fn: () => void, ms: number) => TimerHandle;
   stopTimer: (handle: TimerHandle) => void;
@@ -58,7 +60,7 @@ export function createStatusBar(options: StatusBarOptions): StatusBar {
         const account = await queryClaudeAccount({ claudeConfigDir: s.claudeConfigEnv(current), homeDir: homedir(), run: options.runClaudeStatus });
         if (gen !== generation || s.current() !== current) return;
         lastAccount = { store: s.currentPath, profile: current, account };
-        ctx.ui.setStatus(STATUS_KEY, statusText(current, account, { showEmail: options.showEmail(), theme: ctx.ui.theme }));
+        ctx.ui.setStatus(STATUS_KEY, statusText(current, account, { showEmail: options.showEmail(), theme: ctx.ui.theme, usage: options.usage?.(s, current) }));
       } finally {
         if (gen === generation) inFlight = null;
       }

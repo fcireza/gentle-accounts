@@ -160,6 +160,10 @@ Verify: open Gentle Shell or pi and run `/gentle:accounts list`. In a new PowerS
 
 The launcher starts `gentle-shell` and `claude` through the shell on Windows, so `.cmd` shims on `PATH` resolve.
 
+## The Gentle Shell desktop app
+
+The desktop app loads the same package: install it as above in the agent home the app uses (`~/.gentle-shell/agent` by default), or from a local clone. The app starts each tab with its own process, so after installing or updating open a new agent tab. In the app, use the alias `/gentle-accounts`, because `/gentle:accounts` is blocked there (see [Troubleshooting](troubleshooting.md)).
+
 ## Update
 
 Reinstalling pulls the latest `main`: run the same install command again. A git install follows `main`; an npm install gets the latest published version, so run `pi install npm:gentle-accounts` again (or `pi update --extensions`) to move to a newer release. pi also documents `pi update --extensions` to reconcile installed packages.

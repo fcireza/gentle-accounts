@@ -12,6 +12,8 @@ import { SESSION_CURRENT, buildSessionHome } from "../src/session-home.ts";
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { claudeLoginCommand } from "../src/login.ts";
+import { recordUsage } from "../src/usage.ts";
+import { inDesktop } from "./helpers/desktop.ts";
 
 type Handler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
@@ -922,9 +924,9 @@ test("S31: without the TUI the menu falls back to the select picker (or usage wi
   assert.equal(picker.selects(), 1);
   assert.equal(store.current(), "personal");
   store.setCurrent("work");
-  // RPC (the desktop app) opens the dialog menu instead. "personal" is a profile, not one of its actions: the menu
-  // closes on it and switches nothing, which also shows the old picker is not what ran.
-  const rpc = menuCtx("rpc", true, "personal");
+  // RPC (the desktop app) opens the list of accounts instead. The answer is none of its rows: the menu closes after
+  // that one modal and switches nothing, which also shows the old picker is not what ran.
+  const rpc = menuCtx("rpc", true, "no-such-row");
   await profile.handler("menu", rpc.ctx);
   assert.equal(rpc.opened(), 0);
   assert.equal(rpc.selects(), 1);
@@ -1079,4 +1081,37 @@ test("S4: a corrupt credentials file is reported and nothing is linked", linkedO
   assert.equal(lstatSync(liveAuthPath).isSymbolicLink(), false);
   assert.equal(readFileSync(liveAuthPath, "utf8"), "{broken");
   assert.equal(readFileSync(store.authPath("work"), "utf8"), profileBefore);
+});
+
+test("in the desktop app the status shows the active account's seen usage; in a terminal it never does", async () => {
+  const seen = (store: ProfileStore) => recordUsage(store, "work", { provider: "anthropic", fetchedAt: 1, windows: [{ label: "5h", usedPercent: 62, resetAt: null }] });
+  const run = async () => {
+    const { store, events } = setup({ runClaudeStatus: async () => JSON.stringify({ loggedIn: true, email: "a@b.co" }) });
+    store.create("work");
+    store.setCurrent("work");
+    seen(store);
+    const c = fakeCtx();
+    await events.get("session_start")!({}, c.ctx);
+    return c.statuses.at(-1)?.text;
+  };
+  assert.equal(await inDesktop("en", run), "👤 gentle-accounts: work · Anthropic 5h 62%");
+  assert.equal(await run(), "👤 gentle-accounts: work");
+});
+
+test("/gentle-accounts usage opens the usage modal in the desktop app instead of printing text; a terminal still prints", async () => {
+  const { store, profile } = setup();
+  store.create("work");
+  store.setCurrent("work");
+  recordUsage(store, "work", { provider: "anthropic", fetchedAt: 1, windows: [{ label: "5h", usedPercent: 62, resetAt: null }] });
+  const titles: string[] = [];
+  const modal = fakeCtx();
+  (modal.ctx as unknown as { mode: string; ui: { select: unknown } }).mode = "rpc";
+  (modal.ctx as unknown as { ui: { select: unknown } }).ui.select = async (title: string) => void titles.push(title);
+  await profile.handler("usage", modal.ctx);
+  assert.deepEqual(titles, ["Account usage"]);
+  assert.deepEqual(modal.notes, []);
+  const text = fakeCtx();
+  (text.ctx as unknown as { mode: string }).mode = "json";
+  await profile.handler("usage", text.ctx);
+  assert.match(text.notes[0].message, /Account Usage/);
 });

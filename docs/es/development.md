@@ -110,6 +110,12 @@ chrome --headless=new --user-data-dir="$(mktemp -d)" --window-size=1280,640 --de
 
 `odd/` guarda el documento de la funcionalidad con el que se construyó este paquete: specs numeradas (`S#`), la lista de tareas (`T#`) y un registro de decisiones del usuario y evidencia (`L#`). Explica por qué las cosas son como son; léalo antes de cambiar un comportamiento.
 
+## Probar el menú del escritorio
+
+El menú de la app de escritorio vive en `src/menu/rpc.ts`. Sus pruebas simulan los diálogos (`tests/menu-rpc.test.ts`) y usan `inDesktop` de `tests/helpers/desktop.ts`, que define el marcador de la app, una carpeta de datos con el `interfaceLanguage` elegido y `--mode rpc`, y los restaura al terminar. `pnpm test` precarga `tests/helpers/english.mjs`, que primero quita `GENTLE_SHELL_INTERACTIVE_HOST`: las pruebas que afirman inglés no deben leer el idioma de la app en la que corren.
+
+Para comprobar lo real sin la app, inicie `gentle-shell --mode rpc` con `GENTLE_SHELL_INTERACTIVE_HOST=1`, envíe una línea JSON como `{"type":"prompt","message":"/gentle-accounts"}` y responda cada `extension_ui_request` con un `extension_ui_response` (`value`, o `cancelled`). Iniciar un Gentle Shell real también instala sus propios agentes y recursos.
+
 ## Agregar un documento
 
 La documentación vive en dos carpetas con los mismos nombres de archivo: `docs/es/` (español) y `docs/en/` (inglés). Para agregar una página:

@@ -246,3 +246,17 @@ In a window that was not started with the launcher, `u` in the menu moves this c
 Tools that start the agent for you, for example one pane per project, cannot pass a profile name. Set `GENTLE_ACCOUNTS_PROFILE=<name>` in that pane and use `gentle-accounts` as the agent command: without a `<name>` it starts that profile in its own private home. An explicit `<name>` wins.
 
 Prefer a different account per session: OAuth refresh tokens rotate, so the SAME account in two live sessions can invalidate the token one of them holds, and that session has to log in again. Details in [How it works](how-it-works.md).
+
+## 11. In the desktop app
+
+The Gentle Shell desktop app has no terminal menu, so the extension opens modals. In an agent tab:
+
+```
+/gentle-accounts
+```
+
+1. The first modal lists the accounts with `(active)`, `default` and what each has used, for example `Anthropic 5h 62%`. `＋ Create account…` asks for a name and creates it.
+2. Choose an account to open its modal: `Use in this session` switches to it (the modal warns that it changes every open tab, unless the tab runs in a launcher session), `Make it the default account` sets the profile new sessions start on, and `Delete account…` asks to confirm.
+3. `Show account usage` opens the usage modal: for each account and provider, a bar, the percent used and when each window resets.
+
+Rename, the email setting and the logins stay in the subcommands: `/gentle-accounts rename <old> <new>`, `/gentle-accounts email show` and `/gentle-accounts login claude`.

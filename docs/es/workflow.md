@@ -246,3 +246,17 @@ En una ventana que no se inició con el launcher, `u` en el menú pasa este chat
 Las herramientas que arrancan el agente por usted, por ejemplo un panel por proyecto, no pueden pasar un nombre de perfil. Defina `GENTLE_ACCOUNTS_PROFILE=<name>` en ese panel y use `gentle-accounts` como comando del agente: sin `<name>` inicia ese perfil en su propia carpeta privada. Un `<name>` explícito gana.
 
 Es preferible usar una cuenta distinta en cada sesión: los refresh tokens de OAuth rotan, así que la MISMA cuenta en dos sesiones abiertas puede invalidar el token que tiene una de ellas, y esa sesión tendrá que iniciar sesión de nuevo. Detalles en [Cómo funciona](how-it-works.md).
+
+## 11. En la app de escritorio
+
+La app de escritorio de Gentle Shell no tiene el menú de terminal, así que la extensión abre modales. En una pestaña de agente:
+
+```
+/gentle-accounts
+```
+
+1. El primer modal lista las cuentas con `(active)`, `default` y lo que cada una usó, por ejemplo `Anthropic 5h 62%`. `＋ Create account…` pide un nombre y la crea.
+2. Elija una cuenta para abrir su modal: `Use in this session` cambia a ella (el modal avisa que cambia todas las pestañas abiertas, salvo que la pestaña corra en una sesión del launcher), `Make it the default account` fija el perfil con el que empiezan las sesiones nuevas y `Delete account…` pide confirmar.
+3. `Show account usage` abre el modal de uso: por cada cuenta y proveedor, una barra, el porcentaje usado y cuándo se reinicia cada ventana.
+
+Renombrar, el ajuste del correo y los logins quedan en los subcomandos: `/gentle-accounts rename <old> <new>`, `/gentle-accounts email show` y `/gentle-accounts login claude`.

@@ -6,19 +6,19 @@ import { join } from "node:path";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { ProfileStore } from "../src/store.ts";
 import { COMMAND_FLOWS } from "../src/index.ts";
-import { rpcMenuAvailable, runRpcMenu } from "../src/menu/rpc.ts";
-import { getShowEmail, setUsageBox, settingsPath } from "../src/settings.ts";
+import { rpcMenuAvailable, runRpcMenu, showRpcUsage } from "../src/menu/rpc.ts";
+import { setUsageBox, settingsPath } from "../src/settings.ts";
+import { ROW_CELLS, cellWidth, recordUsage } from "../src/usage.ts";
 import { inDesktop } from "./helpers/desktop.ts";
 
-const OAUTH = (accountId: string) => ({ type: "oauth", access: "a", refresh: "r", expires: 1, accountId });
-
 /** Scripted dialogs: each select/input answer is consumed in order (undefined = cancelled). */
-function fakeCtx(selects: (string | undefined)[], inputs: (string | undefined)[], confirm = true) {
+function fakeCtx(selects: (string | undefined)[], inputs: (string | undefined)[], confirm = true, idle = true) {
   const notes: string[] = [];
   const asked: { select: string[]; options: string[][]; input: string[]; confirm: string[] } = { select: [], options: [], input: [], confirm: [] };
   const ctx = {
     hasUI: true,
     mode: "rpc",
+    isIdle: () => idle,
     ui: {
       notify: (m: string) => void notes.push(m),
       select: async (title: string, options: string[]) => (asked.select.push(title), asked.options.push(options), selects.shift()),
@@ -36,26 +36,42 @@ interface RunOptions {
   profiles?: string[];
   setup?: (dir: string, store: ProfileStore) => void;
   session?: boolean;
+  idle?: boolean;
 }
 
-async function run(selects: (string | undefined)[], { inputs = [], confirm = true, profiles = ["extra"], setup, session = false }: RunOptions = {}) {
+async function run(selects: (string | undefined)[], { inputs = [], confirm = true, profiles = ["extra"], setup, session = false, idle = true }: RunOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-"));
-  const home = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-home-"));
   const store = new ProfileStore(dir);
   for (const name of ["work", ...profiles]) store.create(name);
   store.setCurrent("work");
   setup?.(dir, store);
-  const { ctx, notes, asked } = fakeCtx(selects, inputs, confirm);
+  const { ctx, notes, asked } = fakeCtx(selects, inputs, confirm, idle);
   const switched: string[] = [];
   const refreshed: string[] = [];
   await runRpcMenu(ctx, {
     context: () => ({ store, liveAuthPath: join(dir, "live-credentials"), sharedDir: dir, session: session ? ({} as never) : null }),
     flows: { ...COMMAND_FLOWS, switchTo: async (_c, _s, _l, target) => void switched.push(target) },
     refreshStatus: async () => void refreshed.push("status"),
-    homeDir: home,
+    now: () => NOW,
   });
   return { dir, store, notes, switched, refreshed, asked };
 }
+
+const NOW = 1_700_000_000_000;
+const MIN = 60_000;
+const L = (n: number) => "━".repeat(n) + "─".repeat(10 - n);
+/** A usage row is the name, a run of no-break spaces and the detail; the row is as wide as the estimated edge. */
+const columns = (row: string): [string, string] => {
+  const m = row.match(/^(.*?)\u00a0+(.*)$/s);
+  assert.ok(m, `no columns in ${row}`);
+  assert.ok(Math.abs(cellWidth(row) - ROW_CELLS) <= 0.5, `${cellWidth(row)} cells, not ${ROW_CELLS}`);
+  return [m[1], m[2]];
+};
+const SEEN = (provider: string, percent: number, label = "5h", resetIn: number | null = null) => ({ provider, fetchedAt: NOW - 2 * MIN, windows: [{ label, usedPercent: percent, resetAt: resetIn === null ? null : NOW + resetIn }] });
+const seen = (_dir: string, store: ProfileStore) => {
+  recordUsage(store, "work", SEEN("anthropic", 62, "5h", (4 * 60 + 41) * MIN));
+  recordUsage(store, "work", SEEN("openai-codex", 12, "5h", 90 * MIN));
+};
 
 test("rpcMenuAvailable is only true for a UI host in rpc mode", () => {
   assert.equal(rpcMenuAvailable({ hasUI: true, mode: "rpc" }), true);
@@ -63,134 +79,160 @@ test("rpcMenuAvailable is only true for a UI host in rpc mode", () => {
   assert.equal(rpcMenuAvailable({ hasUI: false, mode: "rpc" }), false);
 });
 
-test("the rpc menu creates, switches and renames through dialogs only", async () => {
-  const r = await run(["New profile", "Switch profile", "personal", "Rename profile", "personal", undefined], { inputs: ["personal", "home"] });
-  assert.deepEqual(r.store.list().sort(), ["extra", "home", "work"]);
-  assert.deepEqual(r.switched, ["personal"]);
-  assert.ok(r.notes.some((n) => n.includes('Renamed profile "personal" to "home"')), r.notes.join("|"));
+test("the first modal lists the accounts with their markers and seen usage, then Create and Usage", async () => {
+  const r = await run([undefined], { setup: (d, s) => (seen(d, s), s.setStartup("extra")) });
+  assert.equal(r.asked.select[0], "Accounts (active: work)");
+  assert.deepEqual(r.asked.options[0], ["extra · default", "work (active) · Anthropic 5h 62% · Codex 5h 12%", "＋ Create account…", "Show account usage"]);
 });
 
-test("cancelling the first dialog closes the menu without changes", async () => {
-  const r = await run([undefined]);
-  assert.deepEqual(r.store.list(), ["extra", "work"]);
-  assert.deepEqual(r.notes, []);
+test("the usage row is offered only while the usage box is enabled", async () => {
+  const r = await run([undefined], { setup: (dir) => setUsageBox(settingsPath(dir), false) });
+  assert.deepEqual(r.asked.options[0], ["extra", "work (active)", "＋ Create account…"]);
 });
 
-test("an answer that is not one of the offered actions closes the menu without changes", async () => {
-  const r = await run(["no-such-action"]);
-  assert.deepEqual(r.store.list(), ["extra", "work"]);
-  assert.deepEqual(r.notes, []);
-  assert.equal(r.asked.select.length, 1);
+test("cancelling the list closes the menu, and so does an answer that is not one of its rows", async () => {
+  const cancelled = await run([undefined]);
+  assert.equal(cancelled.asked.select.length, 1);
+  assert.deepEqual(cancelled.notes, []);
+  const unknown = await run(["no-such-row"]);
+  assert.equal(unknown.asked.select.length, 1);
+  assert.deepEqual(unknown.store.list(), ["extra", "work"]);
 });
 
-test("Show Claude login command prints the hint for the chosen profile", async () => {
-  const r = await run(["Show Claude login command", "work (active)", undefined]);
-  assert.match(r.notes[0], /To log profile "work" into Claude Code/);
-});
-
-test("Delete profile removes the chosen profile only after the confirmation", async () => {
-  const r = await run(["Delete profile", "extra", undefined]);
-  assert.deepEqual(r.store.list(), ["work"]);
-  assert.ok(r.notes.some((n) => n === 'Deleted profile "extra".'), r.notes.join("|"));
-});
-
-test("a declined Delete profile confirmation leaves every profile in place", async () => {
-  const r = await run(["Delete profile", "extra", undefined], { confirm: false });
-  assert.deepEqual(r.store.list(), ["extra", "work"]);
-  assert.ok(r.notes.includes("Delete cancelled."), r.notes.join("|"));
-});
-
-test("Set or clear the default profile toggles the session profile", async () => {
-  const r = await run(["Set or clear the default profile", "extra", "Set or clear the default profile", "extra", undefined]);
-  assert.deepEqual(r.notes, ['Session profile set to "extra". New sessions start on it.', "Session profile cleared. New sessions start on the last used profile."]);
-  assert.equal(r.store.startup(), null);
-});
-
-test("Show or hide the email toggles the setting and refreshes the status", async () => {
-  const r = await run(["Show or hide the email", "Show or hide the email", undefined]);
-  assert.deepEqual(r.notes, ["Email display set to shown. The status bar shows the full email.", "Email display set to hidden. The status bar does not show the email."]);
-  assert.equal(getShowEmail(settingsPath(r.dir)), false);
-  assert.equal(r.refreshed.length, 2);
-});
-
-test("Adopt the detected login is offered only when a login was detected, and creates the profile", async () => {
-  const none = await run([undefined]);
-  assert.ok(!none.asked.options[0].includes("Adopt the detected login"));
-  const withLogin = (dir: string, store: ProfileStore) => {
-    writeFileSync(store.authPath("work"), JSON.stringify({ "openai-codex": OAUTH("account-A") }));
-    writeFileSync(join(dir, "live-credentials"), JSON.stringify({ "openai-codex": OAUTH("account-B") }));
-  };
-  const r = await run(["Adopt the detected login", undefined], { inputs: ["codex-b"], setup: withLogin });
-  assert.ok(r.asked.options[0].includes("Adopt the detected login"));
-  assert.deepEqual(r.asked.input, ["Name for the detected login"]);
-  assert.deepEqual(r.notes, ['Adopted the detected login as profile "codex-b".']);
-  assert.ok(r.store.list().includes("codex-b"));
-  assert.equal(r.refreshed.length, 1);
-});
-
-test("a session home never offers to adopt a login", async () => {
-  const withLogin = (dir: string, store: ProfileStore) => {
-    writeFileSync(store.authPath("work"), JSON.stringify({ "openai-codex": OAUTH("account-A") }));
-    writeFileSync(join(dir, "live-credentials"), JSON.stringify({ "openai-codex": OAUTH("account-B") }));
-  };
-  const r = await run([undefined], { setup: withLogin, session: true });
-  assert.ok(!r.asked.options[0].includes("Adopt the detected login"));
-});
-
-test("Show the account usage is offered only while the usage box is enabled, and prints the box", async () => {
-  const off = await run([undefined], { setup: (dir) => setUsageBox(settingsPath(dir), false) });
-  assert.ok(!off.asked.options[0].includes("Show the account usage"));
-  const on = await run(["Show the account usage", undefined]);
-  assert.ok(on.asked.options[0].includes("Show the account usage"));
-  assert.equal(on.notes.length, 1);
-  assert.match(on.notes[0], /work/);
-});
-
-test("with no profiles the profile actions warn instead of asking", async () => {
+test("with no accounts the list only offers to create one", async () => {
   const dir = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-"));
   const store = new ProfileStore(dir);
-  const { ctx, notes, asked } = fakeCtx(["Switch profile", undefined], []);
-  await runRpcMenu(ctx, { context: () => ({ store, liveAuthPath: join(dir, "live-credentials"), sharedDir: dir, session: null }), flows: { ...COMMAND_FLOWS, switchTo: async () => {} }, refreshStatus: async () => {}, homeDir: dir });
-  assert.deepEqual(notes, ["No profiles. Create one with New profile."]);
-  assert.equal(asked.select.length, 2);
+  const { ctx, asked } = fakeCtx([undefined], []);
+  await runRpcMenu(ctx, { context: () => ({ store, liveAuthPath: join(dir, "live-credentials"), sharedDir: dir, session: null }), flows: { ...COMMAND_FLOWS, switchTo: async () => {} }, refreshStatus: async () => {} });
+  assert.equal(asked.select[0], "Accounts");
+  assert.deepEqual(asked.options[0], ["＋ Create account…", "Show account usage"]);
 });
 
-test("in the desktop app set to Spanish the dialogs, the messages and the login hint are in Spanish", () =>
-  inDesktop("es", async () => {
-    const r = await run(["Eliminar perfil", "extra", "Mostrar comando de login de Claude", "work (activo)", undefined]);
-    assert.equal(r.asked.select[0], "Cuentas (activo: work)");
-    assert.deepEqual(r.asked.options[0], [
-      "Cambiar de perfil", "Nuevo perfil", "Renombrar perfil", "Eliminar perfil", "Fijar o quitar el perfil por defecto", "Mostrar u ocultar el correo", "Ver el uso de las cuentas", "Mostrar comando de login de Claude",
-    ]);
-    assert.deepEqual(r.asked.options[1], ["extra", "work (activo)"]);
-    assert.match(r.asked.confirm[0], /^Eliminar perfil\|¿Eliminar el perfil "extra"/);
-    assert.equal(r.notes[0], 'Perfil "extra" eliminado.');
-    assert.match(r.notes[1], /^Para iniciar sesión del perfil "work" en Claude Code/);
-    assert.match(r.notes[1], /ejecuta \/gentle-accounts current para ver la cuenta\.$/);
-    assert.deepEqual(r.store.list(), ["work"]);
-  }));
+test("Create account asks for a name, creates it and shows it in the list again", async () => {
+  const r = await run(["＋ Create account…", undefined], { inputs: ["personal"] });
+  assert.deepEqual(r.asked.input, ["New profile name"]);
+  assert.ok(r.store.list().includes("personal"));
+  assert.match(r.notes[0], /^Created profile "personal"\./);
+  assert.ok(r.asked.options[1].includes("personal"));
+});
 
-test("in Spanish the default-profile and email messages are Spanish too", () =>
+test("an empty or cancelled name creates nothing", async () => {
+  const r = await run(["＋ Create account…", "＋ Create account…", undefined], { inputs: ["  ", undefined] });
+  assert.deepEqual(r.store.list(), ["extra", "work"]);
+  assert.deepEqual(r.notes, []);
+});
+
+test("choosing an account opens its modal: use here, default, delete and back (no use row for the active one)", async () => {
+  const r = await run(["extra", undefined, "work (active)", undefined, undefined]);
+  assert.equal(r.asked.select[1], 'Account "extra"');
+  assert.deepEqual(r.asked.options[1], ["Use in this session · changes every open tab", "Make it the default account", "Delete account…", "Back"]);
+  assert.equal(r.asked.select[3], 'Account "work" · active');
+  assert.deepEqual(r.asked.options[3], ["Make it the default account", "Delete account…", "Back"]);
+});
+
+test("cancelling an account's modal, or choosing Back, returns to the list", async () => {
+  const r = await run(["extra", undefined, "extra", "Back", undefined]);
+  assert.deepEqual(r.asked.select, ["Accounts (active: work)", 'Account "extra"', "Accounts (active: work)", 'Account "extra"', "Accounts (active: work)"]);
+});
+
+test("an answer that is not one of an account's actions closes the whole menu", async () => {
+  const r = await run(["extra", "no-such-action"]);
+  assert.equal(r.asked.select.length, 2);
+  assert.deepEqual(r.switched, []);
+});
+
+test("Use in this session switches the account with the command's flow", async () => {
+  const r = await run(["extra", "Use in this session · changes every open tab", undefined]);
+  assert.deepEqual(r.switched, ["extra"]);
+});
+
+test("inside a launcher session the use row has no shared note, and while the agent answers the title says to wait", async () => {
+  const session = await run(["extra", undefined, undefined], { session: true });
+  assert.equal(session.asked.options[1][0], "Use in this session");
+  const busy = await run(["extra", undefined, undefined], { idle: false });
+  assert.equal(busy.asked.select[1], 'Account "extra" · the agent is answering: wait for the turn to finish');
+});
+
+test("the default account is set and cleared from its modal", async () => {
+  const r = await run(["extra", "Make it the default account", "extra · default", "Stop it being the default", undefined]);
+  assert.deepEqual(r.notes, ['Session profile set to "extra". New sessions start on it.', "Session profile cleared. New sessions start on the last used profile."]);
+  assert.equal(r.store.startup(), null);
+  assert.equal(r.asked.select[3], 'Account "extra" · default');
+});
+
+test("Delete removes the account only after the confirmation", async () => {
+  const r = await run(["extra", "Delete account…", undefined]);
+  assert.match(r.asked.confirm[0], /^Delete profile\|Delete profile "extra"/);
+  assert.deepEqual(r.store.list(), ["work"]);
+  assert.ok(r.notes.includes('Deleted profile "extra".'), r.notes.join("|"));
+});
+
+test("a declined confirmation, or deleting the active account, leaves every account in place", async () => {
+  const declined = await run(["extra", "Delete account…", undefined], { confirm: false });
+  assert.deepEqual(declined.store.list(), ["extra", "work"]);
+  assert.ok(declined.notes.includes("Delete cancelled."));
+  const active = await run(["work (active)", "Delete account…", undefined]);
+  assert.deepEqual(active.store.list(), ["extra", "work"]);
+  assert.deepEqual(active.asked.confirm, []);
+  assert.deepEqual(active.notes, ['Cannot delete the active profile "work". Switch to another profile first.']);
+});
+
+test("the usage modal shows, per provider an account has seen, its name, age, and a bar with the percent and reset of each window", async () => {
+  const r = await run(["Show account usage", undefined, undefined], { setup: seen });
+  assert.equal(r.asked.select[1], "Account usage");
+  // Names on the left, usage against the right edge.
+  assert.deepEqual(r.asked.options[1].slice(0, -1).map(columns), [
+    ["extra", "no usage seen yet"],
+    ["work (active) · Anthropic · updated 2m ago", `🍏 5h ${L(6)} 62% · resets in 4h 41m`],
+    ["work (active) · Codex · updated 2m ago", `🍏 5h ${L(1)} 12% · resets in 1h 30m`],
+  ]);
+  assert.equal(r.asked.options[1].at(-1), "Back");
+  assert.equal(r.asked.select[2], "Accounts (active: work)");
+  assert.deepEqual(r.notes, []);
+});
+
+test("choosing any row of the usage modal goes back to the list", async () => {
+  const r = await run(["Show account usage", "Back", undefined]);
+  assert.deepEqual(r.asked.select, ["Accounts (active: work)", "Account usage", "Accounts (active: work)"]);
+});
+
+test("showRpcUsage opens the same modal for the command", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-"));
+  const store = new ProfileStore(dir);
+  store.create("work");
+  store.setCurrent("work");
+  recordUsage(store, "work", SEEN("anthropic", 62));
+  const { ctx, asked, notes } = fakeCtx([undefined], []);
+  await showRpcUsage(ctx, store, NOW);
+  assert.equal(asked.select[0], "Account usage");
+  assert.deepEqual(asked.options[0].slice(0, -1).map(columns), [["work (active) · Anthropic · updated 2m ago", `🍏 5h ${L(6)} 62%`]]);
+  assert.equal(asked.options[0].at(-1), "Back");
+  assert.deepEqual(notes, []);
+});
+
+test("in the desktop app set to Spanish the list, the account modal and the usage modal are in Spanish", () =>
   inDesktop("es", async () => {
-    const r = await run(["Fijar o quitar el perfil por defecto", "extra", "Mostrar u ocultar el correo", undefined]);
-    assert.deepEqual(r.notes, ['Perfil de sesión fijado en "extra". Las sesiones nuevas empiezan en él.', "Correo visible. La barra de estado muestra el correo completo."]);
+    const r = await run(["extra", "Hacer la cuenta por defecto", "Ver el uso de las cuentas", undefined, undefined], { setup: seen });
+    assert.equal(r.asked.select[0], "Cuentas (activo: work)");
+    assert.deepEqual(r.asked.options[0], ["extra", "work (activo) · Anthropic 5h 62% · Codex 5h 12%", "＋ Crear cuenta…", "Ver el uso de las cuentas"]);
+    assert.equal(r.asked.select[1], 'Cuenta "extra"');
+    assert.deepEqual(r.asked.options[1], ["Usar en esta sesión · afecta a todas las pestañas", "Hacer la cuenta por defecto", "Eliminar cuenta…", "Volver"]);
+    assert.equal(r.notes[0], 'Perfil de sesión fijado en "extra". Las sesiones nuevas empiezan en él.');
+    assert.equal(r.asked.select[3], "Uso de las cuentas");
+    assert.deepEqual(r.asked.options[3].slice(0, -1).map(columns), [
+      ["extra", "todavía no se vio uso"],
+      ["work (activo) · Anthropic · actualizado hace 2 min", `🍏 5h ${L(6)} 62% · reinicia en 4 h 41 min`],
+      ["work (activo) · Codex · actualizado hace 2 min", `🍏 5h ${L(1)} 12% · reinicia en 1 h 30 min`],
+    ]);
+    assert.equal(r.asked.options[3].at(-1), "Volver");
   }));
 
 test("in the desktop app set to English, or with no language saved, the texts stay in English", async () => {
   for (const language of ["en", undefined]) {
-    const r = await inDesktop(language, () => run(["Delete profile", "extra", undefined]));
+    const r = await inDesktop(language, () => run([undefined]));
     assert.equal(r.asked.select[0], "Accounts (active: work)");
-    assert.equal(r.notes[0], 'Deleted profile "extra".');
   }
 });
-
-test("a Spanish answer is matched by action, so the menu works in either language", () =>
-  inDesktop("es", async () => {
-    const r = await run(["Nuevo perfil", "Cambiar de perfil", "extra", undefined], { inputs: ["nuevo"] });
-    assert.deepEqual(r.store.list().sort(), ["extra", "nuevo", "work"]);
-    assert.deepEqual(r.switched, ["extra"]);
-    assert.match(r.notes[0], /^Perfil "nuevo" creado\. Cambia con \/gentle-accounts nuevo/);
-  }));
 
 test("the menu looks the language up again on each round, but keeps one language inside a round", async () => {
   const dir = mkdtempSync(join(tmpdir(), "gentle-accounts-rpc-"));
@@ -202,18 +244,19 @@ test("the menu looks the language up again on each round, but keeps one language
     const ctx = {
       hasUI: true,
       mode: "rpc",
+      isIdle: () => true,
       ui: {
         notify: () => {},
         confirm: async () => true,
-        // Round 1 picks "New profile" and the app language changes while its input is open; round 2 then cancels.
-        select: async (title: string, options: string[]) => (rounds.push({ title, options }), rounds.length === 1 ? options[1] : undefined),
+        // Round 1 picks "Create account" and the app language changes while its input is open; round 2 then cancels.
+        select: async (title: string, options: string[]) => (rounds.push({ title, options }), rounds.length === 1 ? options.at(-2) : undefined),
         input: async () => (writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ interfaceLanguage: "en" })), undefined),
       },
     } as unknown as ExtensionCommandContext;
-    await runRpcMenu(ctx, { context: () => ({ store, liveAuthPath: join(dir, "live-credentials"), sharedDir: dir, session: null }), flows: { ...COMMAND_FLOWS, switchTo: async () => {} }, refreshStatus: async () => {}, homeDir: dir });
+    await runRpcMenu(ctx, { context: () => ({ store, liveAuthPath: join(dir, "live-credentials"), sharedDir: dir, session: null }), flows: { ...COMMAND_FLOWS, switchTo: async () => {} }, refreshStatus: async () => {} });
   });
   assert.equal(rounds[0].title, "Cuentas (activo: work)");
-  assert.equal(rounds[0].options[0], "Cambiar de perfil");
+  assert.equal(rounds[0].options.at(-2), "＋ Crear cuenta…");
   assert.equal(rounds[1].title, "Accounts (active: work)");
-  assert.equal(rounds[1].options[0], "Switch profile");
+  assert.equal(rounds[1].options.at(-2), "＋ Create account…");
 });

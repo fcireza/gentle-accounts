@@ -4,15 +4,15 @@ import { createStatusBar, type TimerHandle } from "./status-bar.ts";
 import { ProfileStore, MISSING_PROFILE_MESSAGE, SESSION_PROFILE_DELETE_MESSAGE, runStartupCommand, validateProfileName } from "./store.ts";
 import { LAUNCH_PROFILE_ENV, applyCurrentProfileEnv, applyStartupProfile, assertProfileReadable, ensureDefaultProfile, switchProfile } from "./auth-sync.ts";
 import { migrateToLinkedAuth } from "./auth-migrate.ts";
-import { commandName, interfaceLanguage, t } from "./i18n.ts";
-import { rpcMenuAvailable, runRpcMenu } from "./menu/rpc.ts";
+import { commandName, interfaceLanguage, isDesktopHost, t } from "./i18n.ts";
+import { rpcMenuAvailable, runRpcMenu, showRpcUsage } from "./menu/rpc.ts";
 import { menuAvailable, runAccountsMenu, showUsageBox, type MenuFlows, type Report } from "./menu/run.ts";
 import type { Feedback } from "./menu/view.ts";
 import { claudeLoginCommand, loginHint } from "./login.ts";
 import { renameProfile } from "./rename.ts";
 import { getShowEmail, getUsageBox, runEmailCommand, runUsageCommand, settingsPath } from "./settings.ts";
 import { resolveContext } from "./session-home.ts";
-import { captureUsage } from "./usage.ts";
+import { captureUsage, readUsage, usageGlance } from "./usage.ts";
 import { NATIVE_USAGE_UNAVAILABLE_MESSAGE, openNativeUsage } from "./usage-chain.ts";
 import { buildUsageModel, renderUsageBox } from "./usage-view.ts";
 
@@ -142,7 +142,10 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
   const startTimer = deps.setInterval ?? ((fn: () => void, ms: number) => setInterval(fn, ms));
   const stopTimer = deps.clearInterval ?? ((handle: TimerHandle) => clearInterval(handle as ReturnType<typeof setInterval>));
 
-  const statusBar = createStatusBar({ store, showEmail, runClaudeStatus: deps.runClaudeStatus, startTimer, stopTimer });
+  // The usage after the profile is for the desktop app (its status becomes a tooltip); a terminal keeps the plain status.
+  const statusUsage = (s: ProfileStore, profile: string): string | undefined =>
+    isDesktopHost() && getUsageBox(settingsPath(context().sharedDir)) ? usageGlance(readUsage(s, profile)) || undefined : undefined;
+  const statusBar = createStatusBar({ store, showEmail, usage: statusUsage, runClaudeStatus: deps.runClaudeStatus, startTimer, stopTimer });
   const updateStatus = statusBar.update;
   /** The flows both menus share: the command's own, the switch knowing whether it moves the profile every session shares. */
   const menuFlows = (): MenuFlows => ({
@@ -272,6 +275,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
         }
         if (!getUsageBox(file)) return notify(ctx, "Account usage box is disabled. Enable it with /gentle:accounts usage on.", "warning");
         if (menuAvailable(ctx)) return showUsageBox(ctx, s);
+        if (rpcMenuAvailable(ctx)) return showRpcUsage(ctx, s);
         return notify(ctx, renderUsageBox(buildUsageModel(s, Date.now()), 80).join("\n"));
       }
       if (sub === "help" || sub === "--help") return notify(ctx, USAGE);
@@ -314,6 +318,7 @@ export default function gentleProfiles(pi: ExtensionAPI, deps: ExtensionDeps = {
     if (!getUsageBox(settingsPath(context().sharedDir))) return notify(ctx, "Account usage box is disabled. Enable it with /gentle:accounts usage on.", "warning");
     if ((await openNativeUsage(pi)) === "unavailable") notify(ctx, NATIVE_USAGE_UNAVAILABLE_MESSAGE);
     if (menuAvailable(ctx)) return showUsageBox(ctx, s);
+    if (rpcMenuAvailable(ctx)) return showRpcUsage(ctx, s);
     return notify(ctx, renderUsageBox(buildUsageModel(s, Date.now()), 80).join("\n"));
   }
 }

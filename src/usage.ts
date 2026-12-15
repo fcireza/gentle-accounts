@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROVIDER_LABELS } from "./account.ts";
+import { t, type Language } from "./i18n.ts";
 import { getUsageBox } from "./settings.ts";
 import { writeFileAtomic, type ProfileStore } from "./store.ts";
 
@@ -152,4 +154,109 @@ export function captureUsage({ store, settingsFile, headers, servedProvider, now
   } catch {
     return false;
   }
+}
+
+/** The ids snapshots carry, by their short name; the Claude bridge saves its own id, not `claude`. */
+const GLANCE_NAMES: Record<string, string> = { ...PROVIDER_LABELS, "claude-bridge": "Claude" };
+
+const strip = (text: string): string => text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+
+const percentOf = (window: UsageWindow): number => Math.min(100, Math.max(0, Math.round(window.usedPercent)));
+
+const BAR_CELLS = 10;
+
+/** "4h 41m" until a reset, "4d 21h" past a day, with the units of the language. Mirrors `formatReset`'s rounding. */
+function resetText(resetAt: number | null, now: number, language: Language): string {
+  if (resetAt === null) return "";
+  const seconds = Math.floor((resetAt - now) / 1000);
+  if (seconds <= 0) return t("resetNow", {}, language);
+  const time =
+    seconds < HOUR ? t("durMinutes", { m: Math.max(1, Math.round(seconds / MINUTE)) }, language)
+    : seconds < DAY ? t("durHoursMinutes", { h: Math.floor(seconds / HOUR), m: Math.floor((seconds % HOUR) / MINUTE) }, language)
+    : t("durDaysHours", { d: Math.floor(seconds / DAY), h: Math.floor((seconds % DAY) / HOUR) }, language);
+  return t("resetIn", { time }, language);
+}
+
+function agoText(then: number, now: number, language: Language): string {
+  const seconds = Math.floor((now - then) / 1000);
+  if (seconds < MINUTE) return t("agoNow", {}, language);
+  if (seconds < HOUR) return t("agoMinutes", { n: Math.floor(seconds / MINUTE) }, language);
+  if (seconds < DAY) return t("agoHours", { n: Math.floor(seconds / HOUR) }, language);
+  return t("agoDays", { n: Math.floor(seconds / DAY) }, language);
+}
+
+/** A line with a heavy stroke for what is used and a light one for the rest ("━━━━━━────"). */
+function bar(percent: number): string {
+  const filled = Math.round((percent / 100) * BAR_CELLS);
+  return "━".repeat(filled) + "─".repeat(BAR_CELLS - filled);
+}
+
+/**
+ * The level as a round colored emoji, because a modal row has one color and the colored emoji are the only color a row
+ * can carry: green, orange from 70% and red from 90%. Tested in the desktop app, only the old emoji are drawn in color
+ * (🔴 🍊 🔵); the newer colored circles and squares (🟢 🟠 🟧) come out as gray glyphs, and ANSI codes and markdown as
+ * plain text. There is no old green circle, so the green is a round fruit, 🍏.
+ */
+const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🍊" : "🍏");
+
+const SEPARATOR = "  │  ";
+
+/**
+ * One provider split in two for the usage modal: who it is and how old its numbers are on the left ("Anthropic Max ·
+ * updated 2m ago"), and on the right every window with its level color, a line, the percent and the reset.
+ */
+export function usageParts(snapshot: UsageSnapshot, now: number, language: Language): { name: string; detail: string } {
+  const provider = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
+  const windows = snapshot.windows.map((w) => {
+    const percent = percentOf(w);
+    const reset = resetText(w.resetAt, now, language);
+    return `${levelIcon(percent)} ${strip(w.label)} ${bar(percent)} ${percent}%${reset ? ` · ${reset}` : ""}`;
+  });
+  return { name: `${provider} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`, detail: windows.join(SEPARATOR) };
+}
+
+/** The provider on one line: "Anthropic Max · updated 2m ago · 🔵 5h ━━━━━━──── 62% · resets in 4h 41m". */
+export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
+  const { name, detail } = usageParts(snapshot, now, language);
+  return detail ? `${name} · ${detail}` : name;
+}
+
+/**
+ * Where the right edge of a modal row is, in characters. The dialog is as wide as the window, and the extension cannot
+ * know how wide that is: this suits a normal window, and a row wider than a narrow dialog would wrap.
+ */
+export const ROW_CELLS = 150;
+
+/** The width of a text in characters; a no-break space counts half, like a space next to a letter. */
+export function cellWidth(text: string): number {
+  let cells = 0;
+  for (const char of text) cells += char === "\u00a0" ? 0.5 : 1;
+  return cells;
+}
+
+/**
+ * Two columns in one text row, the name on the left and the detail against the right edge. The rows are drawn in a
+ * proportional font, so the padding is no-break spaces, which a renderer does not collapse or trim, two per missing
+ * character; it lines up closely, not to the pixel. A row with no detail is just the name.
+ */
+export function alignColumns(rows: readonly (readonly [string, string])[], cells: number = ROW_CELLS): string[] {
+  return rows.map(([name, detail]) => {
+    if (!detail) return name;
+    const gap = Math.max(2, cells - cellWidth(name) - cellWidth(detail));
+    return `${name}${"\u00a0".repeat(Math.round(2 * gap))}${detail}`;
+  });
+}
+
+/**
+ * One line with what an account has used, for a menu row or the status: the most used window of each provider
+ * ("Anthropic 5h 62% · Codex 5h 12%"), so what is closest to a limit is what shows. Empty without a window.
+ */
+export function usageGlance(snapshots: readonly UsageSnapshot[]): string {
+  return snapshots
+    .flatMap((snapshot) => {
+      const top = snapshot.windows.reduce<UsageWindow | undefined>((best, w) => (!best || w.usedPercent > best.usedPercent ? w : best), undefined);
+      if (!top) return [];
+      return [`${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)} ${strip(top.label)} ${percentOf(top)}%`];
+    })
+    .join(" · ");
 }

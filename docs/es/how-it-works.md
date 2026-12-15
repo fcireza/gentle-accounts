@@ -129,6 +129,7 @@ La sesión de Claude vive en su propio directorio de configuración, que puede s
 
 La extensión muestra la cuenta con `setStatus` de pi, bajo la clave `gentle-accounts`. Gentle Shell la muestra en su barra de estado y en la barra lateral.
 
+- Dentro de la app de escritorio, con el cuadro de uso activo y algo de uso ya visto, el estado agrega la ventana más usada de cada proveedor después del perfil (y del correo cuando se muestra), por ejemplo `👤 gentle-accounts: work · Anthropic 5h 62%`. Una terminal nunca lo agrega.
 - Con sesión: `👤 gentle-accounts: <profile>`, por ejemplo `👤 gentle-accounts: work`. De forma predeterminada el correo está oculto y no se muestra en absoluto; con `/gentle:accounts email show` la dirección completa aparece después del perfil, por ejemplo `👤 gentle-accounts: work · maria.lopez@company.com`.
 - Sin sesión: `🔒 gentle-accounts: <profile> · not logged in`, por ejemplo `🔒 gentle-accounts: work · not logged in`.
 
@@ -151,6 +152,20 @@ Uso de las cuentas: `/gentle:accounts usage [on|off]` y `gentle-accounts usage [
 El correo completo solo se escribe en la barra de estado, y solo cuando la opción está en mostrar: ninguna notificación, salida de comando, registro ni imagen lo contiene, en ningún modo.
 
 Codex no muestra correo, porque pi solo guarda un identificador de cuenta opaco (según el README existente, no verificado contra el código de pi).
+
+## La app de escritorio
+
+La app de escritorio de Gentle Shell inicia cada pestaña de agente como `gentle-shell --mode rpc`. En ese modo `ctx.ui.custom()` no devuelve nada, así que las superposiciones de terminal no existen y solo funcionan los diálogos `select`, `input` y `confirm`, que la app dibuja por su cuenta. La extensión reconoce el escritorio por dos cosas a la vez: el proceso corre con `--mode rpc` y lleva el `GENTLE_SHELL_INTERACTIVE_HOST` de la app. El marcador solo no alcanza, porque lo hereda todo proceso que un agente inicia desde su herramienta bash, el launcher `gentle-accounts` incluido.
+
+Qué cambia allí, y solo allí:
+
+- El menú son tres modales (la lista de cuentas, el modal de una cuenta y el modal de uso), descritos en [Comandos](commands.md).
+- El comando también se registra como `/gentle-accounts`: la app marca como `SOON` y bloquea los comandos `gentle:` que Gentle Shell no declara compatibles con RPC.
+- Los textos siguen el idioma de la app. La app lo guarda como `interfaceLanguage` en su propio `settings.json` (dentro de `GENTLE_SHELL_GPUI_DATA_DIR`, o en la carpeta de datos de la plataforma) y no se lo pasa a la extensión, así que se lee de ese archivo; sin valor, con un archivo ilegible u otro idioma, los textos quedan en inglés.
+- El estado agrega la ventana más usada de cada proveedor después del perfil, como se describe en la barra de estado más arriba.
+- Un subagente de gentle-pi conserva el perfil de su padre: nunca aplica el perfil de sesión.
+
+Una pestaña carga la extensión una sola vez, al abrirse: después de actualizar, abra una pestaña nueva. Una terminal y el launcher no cambian nunca.
 
 ## Seguridad
 

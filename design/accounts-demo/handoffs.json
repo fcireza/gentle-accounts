@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "02-quick-switcher.html",
+  "handoffs": {
+    "02-quick-switcher.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-14T19:10:11.965Z",
+      "startedAt": null,
+      "implementedAt": "2026-12-14T19:14:44.951Z",
+      "note": "Implementado lo que una extensión puede: selector de cambio con uso a la vista, aviso de alcance, filas Agregar y Administrar, aviso de turno en curso y uso en el estado del desktop. Falta, y requiere cambios en gentle-shell-gpui: chip en la barra de título, popover con medidores y alcance por pestaña, atajo ⌘⇧A, programar cambio y detectar sesión vencida. No hay app corriendo para comparar: es una extensión."
+    }
+  }
+}
