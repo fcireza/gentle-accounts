@@ -192,11 +192,12 @@ function bar(percent: number): string {
 }
 
 /**
- * The level as a colored emoji, because a modal row has one color and the colored emoji are the only color a row can
- * carry: green, orange from 70% and red from 90%. They are the old ones (Unicode 10 and before): the app's font draws
- * the newer colored squares and circles (🟩 🟠) as gray glyphs, and ANSI codes and markdown as plain text.
+ * The level as a round colored emoji, because a modal row has one color and the colored emoji are the only color a row
+ * can carry: blue, orange from 70% and red from 90%. Tested in the desktop app, only the old emoji are drawn in color
+ * (🔵 🍊 🔴); the newer colored circles and squares (🟠 🟢 🟧) come out as gray glyphs, and ANSI codes and markdown as
+ * plain text. There is no old green circle, so the normal level is blue.
  */
-const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🧡" : "💚");
+const levelIcon = (percent: number): string => (percent >= 90 ? "🔴" : percent >= 70 ? "🍊" : "🔵");
 
 const SEPARATOR = "  │  ";
 
@@ -214,7 +215,7 @@ export function usageParts(snapshot: UsageSnapshot, now: number, language: Langu
   return { name: `${provider} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`, detail: windows.join(SEPARATOR) };
 }
 
-/** The provider on one line: "Anthropic Max · updated 2m ago · 💚 5h ━━━━━━──── 62% · resets in 4h 41m". */
+/** The provider on one line: "Anthropic Max · updated 2m ago · 🔵 5h ━━━━━━──── 62% · resets in 4h 41m". */
 export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
   const { name, detail } = usageParts(snapshot, now, language);
   return detail ? `${name} · ${detail}` : name;
