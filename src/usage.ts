@@ -185,43 +185,61 @@ function agoText(then: number, now: number, language: Language): string {
   return t("agoDays", { n: Math.floor(seconds / DAY) }, language);
 }
 
-/** A bar of colored squares: green up to 69%, amber from 70% and red from 90%, the rest empty. */
+/** A line with a heavy stroke for what is used and a light one for the rest ("━━━━━━────"). */
 function bar(percent: number): string {
   const filled = Math.round((percent / 100) * BAR_CELLS);
-  return (percent >= 90 ? "🟥" : percent >= 70 ? "🟨" : "🟩").repeat(filled) + "⬛".repeat(BAR_CELLS - filled);
+  return "━".repeat(filled) + "─".repeat(BAR_CELLS - filled);
 }
+
+/** The level as text, because a modal row has one color: nothing below 70%, ⚠ from 70% and ⚠⚠ from 90%. */
+const levelMark = (percent: number): string => (percent >= 90 ? " ⚠⚠" : percent >= 70 ? " ⚠" : "");
 
 const SEPARATOR = "  │  ";
 
 /**
- * One provider split in two for the usage modal: what it is ("Anthropic Max") and what it has used, with every window
- * as a bar, the percent and the reset, then how old the numbers are. A modal row has one color, so the color is in
- * the squares.
+ * One provider split in two for the usage modal: who it is and how old its numbers are on the left ("Anthropic Max ·
+ * updated 2m ago"), and on the right every window with a line, the percent, the level mark and the reset.
  */
 export function usageParts(snapshot: UsageSnapshot, now: number, language: Language): { name: string; detail: string } {
-  const name = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
+  const provider = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
   const windows = snapshot.windows.map((w) => {
     const percent = percentOf(w);
     const reset = resetText(w.resetAt, now, language);
-    return `${strip(w.label)} ${bar(percent)} ${percent}%${reset ? ` · ${reset}` : ""}`;
+    return `${strip(w.label)} ${bar(percent)} ${percent}%${levelMark(percent)}${reset ? ` · ${reset}` : ""}`;
   });
-  return { name, detail: [...windows, t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)].join(SEPARATOR) };
+  return { name: `${provider} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`, detail: windows.join(SEPARATOR) };
 }
 
-/** The provider on one line: "Anthropic Max · 5h 🟩🟩🟩🟩🟩🟩⬛⬛⬛⬛ 62% · resets in 4h 41m  │  updated 2m ago". */
+/** The provider on one line: "Anthropic Max · updated 2m ago · 5h ━━━━━━──── 62% · resets in 4h 41m". */
 export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
   const { name, detail } = usageParts(snapshot, now, language);
-  return `${name} · ${detail}`;
+  return detail ? `${name} · ${detail}` : name;
 }
 
 /**
- * Two columns in one text row: every detail starts after the widest name. The rows are drawn in a proportional font, so
- * the padding is no-break spaces, which a renderer does not collapse or trim, two per missing character (a space is
- * about half a letter wide); the columns line up closely, not to the pixel.
+ * Where the right edge of a modal row is, in characters. The dialog is as wide as the window, and the extension cannot
+ * know how wide that is: this suits a normal window, and a row wider than a narrow dialog would wrap.
  */
-export function alignColumns(rows: readonly (readonly [string, string])[]): string[] {
-  const widest = Math.max(0, ...rows.map(([name]) => name.length));
-  return rows.map(([name, detail]) => `${name}${"\u00a0".repeat(4 + 2 * (widest - name.length))}${detail}`);
+export const ROW_CELLS = 150;
+
+/** The width of a text in characters; a no-break space counts half, like a space next to a letter. */
+export function cellWidth(text: string): number {
+  let cells = 0;
+  for (const char of text) cells += char === "\u00a0" ? 0.5 : 1;
+  return cells;
+}
+
+/**
+ * Two columns in one text row, the name on the left and the detail against the right edge. The rows are drawn in a
+ * proportional font, so the padding is no-break spaces, which a renderer does not collapse or trim, two per missing
+ * character; it lines up closely, not to the pixel. A row with no detail is just the name.
+ */
+export function alignColumns(rows: readonly (readonly [string, string])[], cells: number = ROW_CELLS): string[] {
+  return rows.map(([name, detail]) => {
+    if (!detail) return name;
+    const gap = Math.max(2, cells - cellWidth(name) - cellWidth(detail));
+    return `${name}${"\u00a0".repeat(Math.round(2 * gap))}${detail}`;
+  });
 }
 
 /**

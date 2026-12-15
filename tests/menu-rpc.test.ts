@@ -8,7 +8,7 @@ import { ProfileStore } from "../src/store.ts";
 import { COMMAND_FLOWS } from "../src/index.ts";
 import { rpcMenuAvailable, runRpcMenu, showRpcUsage } from "../src/menu/rpc.ts";
 import { setUsageBox, settingsPath } from "../src/settings.ts";
-import { recordUsage } from "../src/usage.ts";
+import { ROW_CELLS, cellWidth, recordUsage } from "../src/usage.ts";
 import { inDesktop } from "./helpers/desktop.ts";
 
 /** Scripted dialogs: each select/input answer is consumed in order (undefined = cancelled). */
@@ -59,8 +59,14 @@ async function run(selects: (string | undefined)[], { inputs = [], confirm = tru
 
 const NOW = 1_700_000_000_000;
 const MIN = 60_000;
-const G = (n: number) => "🟩".repeat(n) + "⬛".repeat(10 - n);
-const nb = (n: number) => "\u00a0".repeat(n);
+const L = (n: number) => "━".repeat(n) + "─".repeat(10 - n);
+/** A usage row is the name, a run of no-break spaces and the detail; the row is as wide as the estimated edge. */
+const columns = (row: string): [string, string] => {
+  const m = row.match(/^(.*?)\u00a0+(.*)$/s);
+  assert.ok(m, `no columns in ${row}`);
+  assert.ok(Math.abs(cellWidth(row) - ROW_CELLS) <= 0.5, `${cellWidth(row)} cells, not ${ROW_CELLS}`);
+  return [m[1], m[2]];
+};
 const SEEN = (provider: string, percent: number, label = "5h", resetIn: number | null = null) => ({ provider, fetchedAt: NOW - 2 * MIN, windows: [{ label, usedPercent: percent, resetAt: resetIn === null ? null : NOW + resetIn }] });
 const seen = (_dir: string, store: ProfileStore) => {
   recordUsage(store, "work", SEEN("anthropic", 62, "5h", (4 * 60 + 41) * MIN));
@@ -174,13 +180,13 @@ test("a declined confirmation, or deleting the active account, leaves every acco
 test("the usage modal shows, per provider an account has seen, its name, age, and a bar with the percent and reset of each window", async () => {
   const r = await run(["Show account usage", undefined, undefined], { setup: seen });
   assert.equal(r.asked.select[1], "Account usage");
-  // Names on the left, usage on the right: every detail starts after the widest name (25 characters).
-  assert.deepEqual(r.asked.options[1], [
-    `extra${nb(4 + 2 * 20)}no usage seen yet`,
-    `work (active) · Anthropic${nb(4)}5h ${G(6)} 62% · resets in 4h 41m  │  updated 2m ago`,
-    `work (active) · Codex${nb(4 + 2 * 4)}5h ${G(1)} 12% · resets in 1h 30m  │  updated 2m ago`,
-    "Back",
+  // Names on the left, usage against the right edge.
+  assert.deepEqual(r.asked.options[1].slice(0, -1).map(columns), [
+    ["extra", "no usage seen yet"],
+    ["work (active) · Anthropic · updated 2m ago", `5h ${L(6)} 62% · resets in 4h 41m`],
+    ["work (active) · Codex · updated 2m ago", `5h ${L(1)} 12% · resets in 1h 30m`],
   ]);
+  assert.equal(r.asked.options[1].at(-1), "Back");
   assert.equal(r.asked.select[2], "Accounts (active: work)");
   assert.deepEqual(r.notes, []);
 });
@@ -199,7 +205,8 @@ test("showRpcUsage opens the same modal for the command", async () => {
   const { ctx, asked, notes } = fakeCtx([undefined], []);
   await showRpcUsage(ctx, store, NOW);
   assert.equal(asked.select[0], "Account usage");
-  assert.deepEqual(asked.options[0], [`work (active) · Anthropic${nb(4)}5h ${G(6)} 62%  │  updated 2m ago`, "Back"]);
+  assert.deepEqual(asked.options[0].slice(0, -1).map(columns), [["work (active) · Anthropic · updated 2m ago", `5h ${L(6)} 62%`]]);
+  assert.equal(asked.options[0].at(-1), "Back");
   assert.deepEqual(notes, []);
 });
 
@@ -212,12 +219,12 @@ test("in the desktop app set to Spanish the list, the account modal and the usag
     assert.deepEqual(r.asked.options[1], ["Usar en esta sesión · afecta a todas las pestañas", "Hacer la cuenta por defecto", "Eliminar cuenta…", "Volver"]);
     assert.equal(r.notes[0], 'Perfil de sesión fijado en "extra". Las sesiones nuevas empiezan en él.');
     assert.equal(r.asked.select[3], "Uso de las cuentas");
-    assert.deepEqual(r.asked.options[3], [
-      `extra${nb(4 + 2 * 20)}todavía no se vio uso`,
-      `work (activo) · Anthropic${nb(4)}5h ${G(6)} 62% · reinicia en 4 h 41 min  │  actualizado hace 2 min`,
-      `work (activo) · Codex${nb(4 + 2 * 4)}5h ${G(1)} 12% · reinicia en 1 h 30 min  │  actualizado hace 2 min`,
-      "Volver",
+    assert.deepEqual(r.asked.options[3].slice(0, -1).map(columns), [
+      ["extra", "todavía no se vio uso"],
+      ["work (activo) · Anthropic · actualizado hace 2 min", `5h ${L(6)} 62% · reinicia en 4 h 41 min`],
+      ["work (activo) · Codex · actualizado hace 2 min", `5h ${L(1)} 12% · reinicia en 1 h 30 min`],
     ]);
+    assert.equal(r.asked.options[3].at(-1), "Volver");
   }));
 
 test("in the desktop app set to English, or with no language saved, the texts stay in English", async () => {
