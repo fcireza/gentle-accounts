@@ -2,7 +2,7 @@ import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { interfaceLanguage, t as translate, type Language, type MessageKey } from "../i18n.ts";
 import { getUsageBox, settingsPath } from "../settings.ts";
 import { runStartupCommand, type ProfileStore } from "../store.ts";
-import { readUsage, usageGlance, usageLine } from "../usage.ts";
+import { alignColumns, readUsage, usageGlance, usageParts } from "../usage.ts";
 import type { AgentContext } from "../session-home.ts";
 import type { MenuFlows, Report } from "./run.ts";
 
@@ -25,12 +25,18 @@ const translator = (language: () => Language): Translate => (key, vars = {}) => 
 /** The usage modal: one row per provider an account has seen, windows included (or one saying it has none), and Back. Any answer closes it. */
 async function usageModal(ctx: ExtensionCommandContext, store: ProfileStore, t: Translate, language: Language, now: number): Promise<void> {
   const current = store.current();
-  const rows = store.list().flatMap((name) => {
-    const who = `${name}${name === current ? t("activeSuffix") : ""}`;
-    const snapshots = readUsage(store, name);
-    if (!snapshots.length) return [`${who} · ${t("usageNone")}`];
-    return snapshots.map((snapshot) => `${who} · ${usageLine(snapshot, now, language)}`);
-  });
+  // Names on the left, usage on the right: the account and the provider are the name of a row.
+  const rows = alignColumns(
+    store.list().flatMap((name): [string, string][] => {
+      const who = `${name}${name === current ? t("activeSuffix") : ""}`;
+      const snapshots = readUsage(store, name);
+      if (!snapshots.length) return [[who, t("usageNone")]];
+      return snapshots.map((snapshot) => {
+        const { name: provider, detail } = usageParts(snapshot, now, language);
+        return [`${who} · ${provider}`, detail];
+      });
+    }),
+  );
   await ctx.ui.select(t("usageTitle"), [...rows, t("optBack")]);
 }
 

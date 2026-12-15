@@ -60,6 +60,7 @@ async function run(selects: (string | undefined)[], { inputs = [], confirm = tru
 const NOW = 1_700_000_000_000;
 const MIN = 60_000;
 const G = (n: number) => "🟩".repeat(n) + "⬛".repeat(10 - n);
+const nb = (n: number) => "\u00a0".repeat(n);
 const SEEN = (provider: string, percent: number, label = "5h", resetIn: number | null = null) => ({ provider, fetchedAt: NOW - 2 * MIN, windows: [{ label, usedPercent: percent, resetAt: resetIn === null ? null : NOW + resetIn }] });
 const seen = (_dir: string, store: ProfileStore) => {
   recordUsage(store, "work", SEEN("anthropic", 62, "5h", (4 * 60 + 41) * MIN));
@@ -173,10 +174,11 @@ test("a declined confirmation, or deleting the active account, leaves every acco
 test("the usage modal shows, per provider an account has seen, its name, age, and a bar with the percent and reset of each window", async () => {
   const r = await run(["Show account usage", undefined, undefined], { setup: seen });
   assert.equal(r.asked.select[1], "Account usage");
+  // Names on the left, usage on the right: every detail starts after the widest name (25 characters).
   assert.deepEqual(r.asked.options[1], [
-    "extra · no usage seen yet",
-    `work (active) · Anthropic · 5h ${G(6)} 62% · resets in 4h 41m  │  updated 2m ago`,
-    `work (active) · Codex · 5h ${G(1)} 12% · resets in 1h 30m  │  updated 2m ago`,
+    `extra${nb(4 + 2 * 20)}no usage seen yet`,
+    `work (active) · Anthropic${nb(4)}5h ${G(6)} 62% · resets in 4h 41m  │  updated 2m ago`,
+    `work (active) · Codex${nb(4 + 2 * 4)}5h ${G(1)} 12% · resets in 1h 30m  │  updated 2m ago`,
     "Back",
   ]);
   assert.equal(r.asked.select[2], "Accounts (active: work)");
@@ -197,7 +199,7 @@ test("showRpcUsage opens the same modal for the command", async () => {
   const { ctx, asked, notes } = fakeCtx([undefined], []);
   await showRpcUsage(ctx, store, NOW);
   assert.equal(asked.select[0], "Account usage");
-  assert.deepEqual(asked.options[0], [`work (active) · Anthropic · 5h ${G(6)} 62%  │  updated 2m ago`, "Back"]);
+  assert.deepEqual(asked.options[0], [`work (active) · Anthropic${nb(4)}5h ${G(6)} 62%  │  updated 2m ago`, "Back"]);
   assert.deepEqual(notes, []);
 });
 
@@ -211,9 +213,9 @@ test("in the desktop app set to Spanish the list, the account modal and the usag
     assert.equal(r.notes[0], 'Perfil de sesión fijado en "extra". Las sesiones nuevas empiezan en él.');
     assert.equal(r.asked.select[3], "Uso de las cuentas");
     assert.deepEqual(r.asked.options[3], [
-      "extra · todavía no se vio uso",
-      `work (activo) · Anthropic · 5h ${G(6)} 62% · reinicia en 4 h 41 min  │  actualizado hace 2 min`,
-      `work (activo) · Codex · 5h ${G(1)} 12% · reinicia en 1 h 30 min  │  actualizado hace 2 min`,
+      `extra${nb(4 + 2 * 20)}todavía no se vio uso`,
+      `work (activo) · Anthropic${nb(4)}5h ${G(6)} 62% · reinicia en 4 h 41 min  │  actualizado hace 2 min`,
+      `work (activo) · Codex${nb(4 + 2 * 4)}5h ${G(1)} 12% · reinicia en 1 h 30 min  │  actualizado hace 2 min`,
       "Volver",
     ]);
   }));

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { usageGlance, usageLine, type UsageSnapshot } from "../src/usage.ts";
+import { alignColumns, usageGlance, usageLine, usageParts, type UsageSnapshot } from "../src/usage.ts";
 
 const snap = (provider: string, windows: [string, number][]): UsageSnapshot => ({ provider, fetchedAt: 1, windows: windows.map(([label, usedPercent]) => ({ label, usedPercent, resetAt: null })) });
 
@@ -57,4 +57,25 @@ test("ages and resets at the edges: just now, days, a reset in minutes, a reset 
 
 test("the line clamps the percent and strips control characters", () => {
   assert.equal(usageLine(at("anthropic", "M\u001bax", [["5\u0007h", 140, null]]), NOW, "en"), `Anthropic Max · 5h ${"🟥".repeat(10)} 100%  │  updated 2m ago`);
+});
+
+const nb = (n: number) => "\u00a0".repeat(n);
+
+test("the parts split a provider into what it is and what it has used", () => {
+  const snapshot = at("anthropic", "Max", [["5h", 61.6, null]]);
+  assert.deepEqual(usageParts(snapshot, NOW, "en"), { name: "Anthropic Max", detail: `5h ${G(6)} 62%  │  updated 2m ago` });
+  assert.equal(usageLine(snapshot, NOW, "en"), `Anthropic Max · 5h ${G(6)} 62%  │  updated 2m ago`);
+});
+
+test("alignColumns keeps the names on the left and starts every detail at the same place", () => {
+  assert.deepEqual(alignColumns([["extra", "no usage"], ["work · Anthropic", "5h 62%"], ["work · Codex", "5h 12%"]]), [
+    `extra${nb(4 + 2 * 11)}no usage`,
+    `work · Anthropic${nb(4)}5h 62%`,
+    `work · Codex${nb(4 + 2 * 4)}5h 12%`,
+  ]);
+});
+
+test("alignColumns with one row, or none, only leaves the gap", () => {
+  assert.deepEqual(alignColumns([["work", "5h 62%"]]), [`work${nb(4)}5h 62%`]);
+  assert.deepEqual(alignColumns([]), []);
 });

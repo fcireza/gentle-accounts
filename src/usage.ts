@@ -194,18 +194,34 @@ function bar(percent: number): string {
 const SEPARATOR = "  │  ";
 
 /**
- * One provider on one line, for the usage modal: its name and plan, every window with a bar, the percent and when it
- * resets, and how old the numbers are ("Anthropic Max · 5h 🟩🟩🟩🟩🟩🟩⬛⬛⬛⬛ 62% · resets in 4h 41m  │  updated 2m ago").
- * A modal row has one color, so the color is in the squares.
+ * One provider split in two for the usage modal: what it is ("Anthropic Max") and what it has used, with every window
+ * as a bar, the percent and the reset, then how old the numbers are. A modal row has one color, so the color is in
+ * the squares.
  */
-export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
+export function usageParts(snapshot: UsageSnapshot, now: number, language: Language): { name: string; detail: string } {
   const name = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
   const windows = snapshot.windows.map((w) => {
     const percent = percentOf(w);
     const reset = resetText(w.resetAt, now, language);
     return `${strip(w.label)} ${bar(percent)} ${percent}%${reset ? ` · ${reset}` : ""}`;
   });
-  return `${name} · ${[...windows, t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)].join(SEPARATOR)}`;
+  return { name, detail: [...windows, t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)].join(SEPARATOR) };
+}
+
+/** The provider on one line: "Anthropic Max · 5h 🟩🟩🟩🟩🟩🟩⬛⬛⬛⬛ 62% · resets in 4h 41m  │  updated 2m ago". */
+export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
+  const { name, detail } = usageParts(snapshot, now, language);
+  return `${name} · ${detail}`;
+}
+
+/**
+ * Two columns in one text row: every detail starts after the widest name. The rows are drawn in a proportional font, so
+ * the padding is no-break spaces, which a renderer does not collapse or trim, two per missing character (a space is
+ * about half a letter wide); the columns line up closely, not to the pixel.
+ */
+export function alignColumns(rows: readonly (readonly [string, string])[]): string[] {
+  const widest = Math.max(0, ...rows.map(([name]) => name.length));
+  return rows.map(([name, detail]) => `${name}${"\u00a0".repeat(4 + 2 * (widest - name.length))}${detail}`);
 }
 
 /**
