@@ -163,7 +163,7 @@ const strip = (text: string): string => text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g
 
 const percentOf = (window: UsageWindow): number => Math.min(100, Math.max(0, Math.round(window.usedPercent)));
 
-const BAR_CELLS = 12;
+const BAR_CELLS = 10;
 
 /** "4h 41m" until a reset, "4d 21h" past a day, with the units of the language. Mirrors `formatReset`'s rounding. */
 function resetText(resetAt: number | null, now: number, language: Language): string {
@@ -185,20 +185,27 @@ function agoText(then: number, now: number, language: Language): string {
   return t("agoDays", { n: Math.floor(seconds / DAY) }, language);
 }
 
+/** A bar of colored squares: green up to 69%, amber from 70% and red from 90%, the rest empty. */
+function bar(percent: number): string {
+  const filled = Math.round((percent / 100) * BAR_CELLS);
+  return (percent >= 90 ? "🟥" : percent >= 70 ? "🟨" : "🟩").repeat(filled) + "⬛".repeat(BAR_CELLS - filled);
+}
+
+const SEPARATOR = "  │  ";
+
 /**
- * The rows of one provider for the usage modal: its name, plan and age ("Anthropic Max · updated 2m ago"), then one
- * row per window with a bar, the percent and when it resets ("▸ 5h ███████░░░░░ 62% · resets in 4h 41m").
+ * One provider on one line, for the usage modal: its name and plan, every window with a bar, the percent and when it
+ * resets, and how old the numbers are ("Anthropic Max · 5h 🟩🟩🟩🟩🟩🟩⬛⬛⬛⬛ 62% · resets in 4h 41m  │  updated 2m ago").
+ * A modal row has one color, so the color is in the squares.
  */
-export function usageRows(snapshot: UsageSnapshot, now: number, language: Language): string[] {
+export function usageLine(snapshot: UsageSnapshot, now: number, language: Language): string {
   const name = `${GLANCE_NAMES[snapshot.provider] ?? strip(snapshot.provider)}${snapshot.plan ? ` ${strip(snapshot.plan)}` : ""}`;
-  const header = `${name} · ${t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)}`;
   const windows = snapshot.windows.map((w) => {
     const percent = percentOf(w);
-    const filled = Math.round((percent / 100) * BAR_CELLS);
     const reset = resetText(w.resetAt, now, language);
-    return `▸ ${strip(w.label)} ${"█".repeat(filled)}${"░".repeat(BAR_CELLS - filled)} ${percent}%${reset ? ` · ${reset}` : ""}`;
+    return `${strip(w.label)} ${bar(percent)} ${percent}%${reset ? ` · ${reset}` : ""}`;
   });
-  return [header, ...windows];
+  return `${name} · ${[...windows, t("usageUpdated", { ago: agoText(snapshot.fetchedAt, now, language) }, language)].join(SEPARATOR)}`;
 }
 
 /**
