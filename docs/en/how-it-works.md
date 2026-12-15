@@ -129,6 +129,7 @@ Claude's login lives in its own config dir, which can be the default one shared 
 
 The extension shows the account with pi's `setStatus`, under the key `gentle-accounts`. Gentle Shell shows it in its status bar and sidebar.
 
+- Inside the desktop app, with the usage box enabled and some usage already seen, the status adds the most used window of each provider after the profile (and the email when shown), for example `👤 gentle-accounts: work · Anthropic 5h 62%`. A terminal never adds it.
 - Logged in: `👤 gentle-accounts: <profile>`, for example `👤 gentle-accounts: work`. The email is hidden by default and not shown at all; with `/gentle:accounts email show` the full address appears after the profile, for example `👤 gentle-accounts: work · maria.lopez@company.com`.
 - Not logged in: `🔒 gentle-accounts: <profile> · not logged in`, for example `🔒 gentle-accounts: work · not logged in`.
 
@@ -151,6 +152,20 @@ Account usage: `/gentle:accounts usage [on|off]` and `gentle-accounts usage [on|
 The full email is only ever written to the status bar, and only when the setting is shown: no notification, command output, log or image contains it, in either mode.
 
 Codex shows no email, because pi stores only an opaque account id for it (from the existing README, not verified against pi's source).
+
+## The desktop app
+
+The Gentle Shell desktop app starts every agent tab as `gentle-shell --mode rpc`. In that mode `ctx.ui.custom()` returns nothing, so the terminal overlays do not exist and only `select`, `input` and `confirm` dialogs work, which the app draws itself. The extension recognizes the desktop by two things together: the process runs with `--mode rpc` and carries the app's `GENTLE_SHELL_INTERACTIVE_HOST`. The marker alone is not enough, because every process an agent starts from its bash tool inherits it, the `gentle-accounts` launcher included.
+
+What changes there, and only there:
+
+- The menu is three modals (the list of accounts, an account's modal and the usage modal), described in [Commands](commands.md).
+- The command is also registered as `/gentle-accounts`: the app labels the `gentle:` commands that Gentle Shell does not declare RPC-compatible as `SOON` and blocks them.
+- The texts follow the app's language. The app keeps it as `interfaceLanguage` in its own `settings.json` (inside `GENTLE_SHELL_GPUI_DATA_DIR`, or the platform's data folder) and does not pass it to the extension, so it is read from that file; with no value, an unreadable file or another language, the texts are in English.
+- The status adds the most used window of each provider after the profile, as described in the status bar above.
+- A gentle-pi subagent keeps the profile its parent had: it never applies the session profile.
+
+A tab loads the extension once, when it opens: after an update, open a new tab. A terminal and the launcher never change.
 
 ## Security
 

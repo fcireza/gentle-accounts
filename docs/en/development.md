@@ -110,6 +110,12 @@ chrome --headless=new --user-data-dir="$(mktemp -d)" --window-size=1280,640 --de
 
 `odd/` keeps the feature document used to build this package: numbered specs (`S#`), the task list (`T#`) and a log of user decisions and evidence (`L#`). It explains why things are the way they are; read it before changing a behavior.
 
+## Testing the desktop menu
+
+The menu for the desktop app lives in `src/menu/rpc.ts`. Its tests fake the dialogs (`tests/menu-rpc.test.ts`) and use `inDesktop` from `tests/helpers/desktop.ts`, which sets the app's marker, a data folder with the chosen `interfaceLanguage` and `--mode rpc`, and restores them afterwards. `pnpm test` preloads `tests/helpers/english.mjs`, which removes `GENTLE_SHELL_INTERACTIVE_HOST` first: the tests that assert English must not read the language of the app they run inside.
+
+To check the real thing without the app, start `gentle-shell --mode rpc` with `GENTLE_SHELL_INTERACTIVE_HOST=1`, send one JSON line such as `{"type":"prompt","message":"/gentle-accounts"}` and answer each `extension_ui_request` with an `extension_ui_response` (`value`, or `cancelled`). Starting a real Gentle Shell also installs its own agents and assets.
+
 ## Adding a document
 
 Documentation lives in two folders with the same file names: `docs/es/` (Spanish) and `docs/en/` (English). To add a page:

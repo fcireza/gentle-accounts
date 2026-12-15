@@ -44,6 +44,10 @@ What you will find here: known symptoms, their cause and the fix. Every row is b
 | A Codex or Anthropic profile stopped working after you used the same login elsewhere | OAuth refresh tokens rotate; when another tool refreshes the same login, the token saved in the profile can go stale. | Switch to that profile and log in again with `/login`. |
 | The status bar does not appear and `/gentle:accounts` is unknown | The extension is not loaded: the package is not in that agent dir's `settings.json`, or Gentle Shell or pi was not restarted. | Check the `packages` list in `settings.json` for `git:github.com/fcireza/gentle-accounts`, then restart. |
 | The launcher shows different profiles than Gentle Shell or pi | The launcher reads `PI_CODING_AGENT_DIR`, then `GENTLE_SHELL_HOME`, then `~/.gentle-shell/agent`; plain pi uses `~/.pi/agent`. | Set `PI_CODING_AGENT_DIR` to the agent dir you use before running the launcher. |
+| `/gentle:accounts` shows `SOON` in the desktop app and does not run | The app blocks the `gentle:` extension commands that Gentle Shell does not declare RPC-compatible. | Use the alias `/gentle-accounts`; it is the same command. |
+| The desktop still shows the old menu, or the usage as a text frame | A tab loads the extension once, when it opens, and this one started before the update. | Open a new agent tab. |
+| In the desktop the texts are in English although the app is in Spanish | The extension reads `interfaceLanguage` from the app's `settings.json`; English is the fallback when it is missing, unreadable or another language, and a terminal or the launcher never reads it. | Choose the language in the app's Appearance settings, open a new tab, and check that the process is the app's: it runs with `--mode rpc`. |
+| A subagent used the default profile instead of the one I had switched to | Older versions applied the session profile in every subagent process (`GENTLE_PI_AGENTS_CHILD`). | Update the package. A subagent now keeps the profile it inherited; the session profile applies to the first process only. |
 
 ## Still stuck
 
